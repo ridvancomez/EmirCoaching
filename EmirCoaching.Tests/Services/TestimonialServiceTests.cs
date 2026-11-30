@@ -84,6 +84,9 @@ public class TestimonialServiceTests
     [Fact]
     public async Task GetAllAsync_WithPackageFilter_QueriesOnlyThatPackage()
     {
+        // Arrange
+        _testimonials.Setup(r => r.GetOrderedAsync(2)).ReturnsAsync([]);
+
         // Act
         await _service.GetAllAsync(packageId: 2);
 

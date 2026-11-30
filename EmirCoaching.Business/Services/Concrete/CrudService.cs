@@ -1,4 +1,4 @@
-using AutoMapper;
+using EmirCoaching.Business.Mapping;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Services.Abstract;
 using EmirCoaching.DataAccess.Repositories.Abstract;
@@ -14,22 +14,22 @@ namespace EmirCoaching.Business.Services.Concrete;
 public abstract class CrudService<TEntity, TResponse, TCreateRequest, TUpdateRequest>(
     IRepository<TEntity> repository,
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     IValidator<TCreateRequest> createValidator,
     IValidator<TUpdateRequest> updateValidator,
     ILogger logger) : ICrudService<TResponse, TCreateRequest, TUpdateRequest>
-    where TEntity : BaseEntity
+    where TEntity : BaseEntity, new()
     where TCreateRequest : class
     where TUpdateRequest : TCreateRequest, IUpdateRequest
 {
     private static readonly string EntityName = typeof(TEntity).Name;
 
     protected IUnitOfWork UnitOfWork => unitOfWork;
-    protected IMapper Mapper => mapper;
+    protected DtoMapper Mapper => mapper;
     protected ILogger Logger => logger;
 
     public async Task<Result<IReadOnlyList<TResponse>>> GetAllAsync() =>
-        Result<IReadOnlyList<TResponse>>.Success(mapper.Map<List<TResponse>>(await ListAsync()));
+        Result<IReadOnlyList<TResponse>>.Success((await ListAsync()).Select(ToResponse).ToList());
 
     public async Task<Result<TResponse>> GetByIdAsync(int id)
     {
@@ -37,7 +37,7 @@ public abstract class CrudService<TEntity, TResponse, TCreateRequest, TUpdateReq
         if (entity is null)
             return NotFound<TResponse>(id);
 
-        return Result<TResponse>.Success(mapper.Map<TResponse>(entity));
+        return Result<TResponse>.Success(ToResponse(entity));
     }
 
     public async Task<Result<int>> CreateAsync(TCreateRequest request)
@@ -46,7 +46,8 @@ public abstract class CrudService<TEntity, TResponse, TCreateRequest, TUpdateReq
         if (!check.IsSuccess)
             return Result<int>.Failure(check);
 
-        var entity = mapper.Map<TEntity>(request);
+        var entity = new TEntity();
+        Apply(request, entity);
         await repository.AddAsync(entity);
         await unitOfWork.SaveChangesAsync();
 
@@ -65,7 +66,7 @@ public abstract class CrudService<TEntity, TResponse, TCreateRequest, TUpdateReq
             return NotFound<int>(request.Id);
 
         var oldUploads = UploadPaths.Of(entity);
-        mapper.Map(request, entity);
+        Apply(request, entity);
         await unitOfWork.SaveChangesAsync();
         await ReleaseUploadsAsync(oldUploads.Except(UploadPaths.Of(entity)));
 
@@ -117,6 +118,10 @@ public abstract class CrudService<TEntity, TResponse, TCreateRequest, TUpdateReq
         logger.LogInformation("{Count} {Entity} kaydı silindi: {Ids}", loaded.Value!.Count, EntityName, loaded.Value!.Select(e => e.Id));
         return Result.Success();
     }
+
+    // Eşlemeler DtoMapper'da; türeyen servis yalnızca yönlendirir (Apply: istek → entity, Id ve alt kayıtlar hariç)
+    protected abstract TResponse ToResponse(TEntity entity);
+    protected abstract void Apply(TCreateRequest request, TEntity entity);
 
     // Admin listesinin kaynağı ve sırası; sıralı entity'ler GetOrderedAsync ile ezer
     protected virtual Task<IReadOnlyList<TEntity>> ListAsync() => repository.GetAllAsync();

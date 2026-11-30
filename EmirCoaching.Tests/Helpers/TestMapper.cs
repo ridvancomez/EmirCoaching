@@ -1,20 +1,13 @@
-using AutoMapper;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Mapping;
-using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace EmirCoaching.Tests.Helpers;
 
-// Gerçek MappingProfile'ı API'deki gibi DI ile kurar (PublicUrlConverter StorageOptions'ı DI'dan alır)
+// Gerçek DtoMapper; dosya yolları PublicBaseUrl ile tam URL'ye çevrilir
 public static class TestMapper
 {
     public const string PublicBaseUrl = "https://api.test";
 
-    public static IMapper Create()
-    {
-        var services = new ServiceCollection();
-        services.Configure<StorageOptions>(o => o.PublicBaseUrl = PublicBaseUrl);
-        services.AddAutoMapper(typeof(MappingProfile));
-        return services.BuildServiceProvider().GetRequiredService<IMapper>();
-    }
+    public static DtoMapper Create() => new(Options.Create(new StorageOptions { PublicBaseUrl = PublicBaseUrl }));
 }

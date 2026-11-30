@@ -1,5 +1,4 @@
-﻿using AutoMapper;
-using EmirCoaching.Business.Common;
+﻿using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Mapping;
 using EmirCoaching.Business.Services.Abstract;
@@ -13,7 +12,7 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class NewsletterSubscriberService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     IConsentRecordService consentRecordService,
     ILogger<NewsletterSubscriberService> logger) : INewsletterSubscriberService
 {
@@ -79,7 +78,7 @@ public class NewsletterSubscriberService(
     {
         var subscribers = await unitOfWork.NewsletterSubscribers.GetPagedAsync(page, size);
         return Result<PagedResult<NewsletterSubscriberResponse>>.Success(
-            mapper.MapPaged<NewsletterSubscriber, NewsletterSubscriberResponse>(subscribers));
+            DtoMapper.ToPaged(subscribers, mapper.ToResponse));
     }
 
     // KVKK silme talebi: kayıt onaylarıyla birlikte kalıcı silinir

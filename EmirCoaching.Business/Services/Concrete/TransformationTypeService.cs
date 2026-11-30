@@ -1,4 +1,4 @@
-using AutoMapper;
+using EmirCoaching.Business.Mapping;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -11,13 +11,16 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class TransformationTypeService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     IValidator<CreateTransformationTypeRequest> createValidator,
     IValidator<UpdateTransformationTypeRequest> updateValidator,
     ILogger<TransformationTypeService> logger)
     : CrudService<TransformationType, TransformationTypeResponse, CreateTransformationTypeRequest, UpdateTransformationTypeRequest>(
         unitOfWork.TransformationTypes, unitOfWork, mapper, createValidator, updateValidator, logger), ITransformationTypeService
 {
+    protected override TransformationTypeResponse ToResponse(TransformationType transformationType) => Mapper.ToResponse(transformationType);
+    protected override void Apply(CreateTransformationTypeRequest request, TransformationType transformationType) => Mapper.Apply(request, transformationType);
+
     protected override Task<IReadOnlyList<TransformationType>> ListAsync() => UnitOfWork.TransformationTypes.GetOrderedAsync();
 
     protected override async Task<Result> CheckAsync(CreateTransformationTypeRequest request, int? id) =>

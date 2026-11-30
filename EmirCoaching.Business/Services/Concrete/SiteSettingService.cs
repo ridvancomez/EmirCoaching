@@ -1,4 +1,4 @@
-using AutoMapper;
+using EmirCoaching.Business.Mapping;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -10,7 +10,7 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class SiteSettingService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     IValidator<UpdateSiteSettingRequest> validator,
     ILogger<SiteSettingService> logger) : ISiteSettingService
 {
@@ -22,7 +22,7 @@ public class SiteSettingService(
         var setting = await unitOfWork.SiteSettings.GetByIdAsync(SettingId);
         return setting is null
             ? Result<SiteSettingResponse>.NotFound(SettingMissing)
-            : Result<SiteSettingResponse>.Success(mapper.Map<SiteSettingResponse>(setting));
+            : Result<SiteSettingResponse>.Success(mapper.ToResponse(setting));
     }
 
     public async Task<Result> UpdateAsync(UpdateSiteSettingRequest request)
@@ -35,7 +35,7 @@ public class SiteSettingService(
         if (setting is null)
             return Result.NotFound(SettingMissing);
 
-        mapper.Map(request, setting);
+        mapper.Apply(request, setting);
         await unitOfWork.SaveChangesAsync();
 
         logger.LogInformation("Site ayarları güncellendi");

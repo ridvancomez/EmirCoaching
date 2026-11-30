@@ -49,7 +49,7 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 // Business
 builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(StorageOptions.SectionName));
-builder.Services.AddAutoMapper(typeof(MappingProfile)); // PublicUrlConverter da buradan DI'a eklenir
+builder.Services.AddSingleton<DtoMapper>(); // entity ↔ DTO eşlemeleri (elle yazılır)
 builder.Services.AddValidatorsFromAssemblyContaining<CreatePackageRequestValidator>();
 TurkishValidation.Configure(); // hazır mesajlar ve alan adları Türkçe
 

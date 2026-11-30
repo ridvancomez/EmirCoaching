@@ -1,4 +1,3 @@
-using AutoMapper;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Mapping;
@@ -14,7 +13,7 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class BlogPostService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     UserManager<AppUser> userManager,
     IValidator<CreateBlogPostRequest> createValidator,
     IValidator<UpdateBlogPostRequest> updateValidator,
@@ -28,13 +27,13 @@ public class BlogPostService(
     public async Task<Result<PagedResult<BlogPostResponse>>> GetPagedAsync(string? categorySlug, int page, int size)
     {
         var posts = await unitOfWork.BlogPosts.GetPublishedPagedAsync(categorySlug, page, size);
-        return Result<PagedResult<BlogPostResponse>>.Success(mapper.MapPaged<BlogPost, BlogPostResponse>(posts));
+        return Result<PagedResult<BlogPostResponse>>.Success(DtoMapper.ToPaged(posts, mapper.ToResponse));
     }
 
     public async Task<Result<PagedResult<BlogPostResponse>>> GetAllPagedAsync(int? categoryId, bool? isPublished, int page, int size)
     {
         var posts = await unitOfWork.BlogPosts.GetPagedAsync(categoryId, isPublished, page, size);
-        return Result<PagedResult<BlogPostResponse>>.Success(mapper.MapPaged<BlogPost, BlogPostResponse>(posts));
+        return Result<PagedResult<BlogPostResponse>>.Success(DtoMapper.ToPaged(posts, mapper.ToResponse));
     }
 
     public async Task<Result<BlogPostDetailResponse>> GetByIdAsync(int id)
@@ -46,7 +45,7 @@ public class BlogPostService(
             return Result<BlogPostDetailResponse>.NotFound(PostNotFound);
         }
 
-        return Result<BlogPostDetailResponse>.Success(mapper.Map<BlogPostDetailResponse>(post));
+        return Result<BlogPostDetailResponse>.Success(mapper.ToDetailResponse(post));
     }
 
     public async Task<Result<BlogPostDetailResponse>> GetDetailAsync(string slug)
@@ -59,9 +58,9 @@ public class BlogPostService(
         }
 
         var related = await unitOfWork.BlogPosts.GetRelatedAsync(post.Id, RelatedPostCount);
-        return Result<BlogPostDetailResponse>.Success(mapper.Map<BlogPostDetailResponse>(post) with
+        return Result<BlogPostDetailResponse>.Success(mapper.ToDetailResponse(post) with
         {
-            RelatedPosts = mapper.Map<List<BlogPostResponse>>(related)
+            RelatedPosts = related.Select(mapper.ToResponse).ToList()
         });
     }
 
@@ -70,7 +69,7 @@ public class BlogPostService(
         var post = await unitOfWork.BlogPosts.GetFeaturedForDisplayAsync(categorySlug);
         return post is null
             ? Result<BlogPostResponse>.NotFound("Yayında yazı yok.")
-            : Result<BlogPostResponse>.Success(mapper.Map<BlogPostResponse>(post));
+            : Result<BlogPostResponse>.Success(mapper.ToResponse(post));
     }
 
     // Yeni yazı taslak olarak oluşur; yayına PublishAsync ile alınır.
@@ -84,7 +83,7 @@ public class BlogPostService(
         if (await unitOfWork.BlogPosts.SlugExistsAsync(request.Slug))
             return Result<int>.Conflict(SlugInUse);
 
-        var post = mapper.Map<BlogPost>(request);
+        var post = mapper.ToEntity(request);
         await SetTagsAsync(post, request.Tags);
 
         await unitOfWork.BeginTransactionAsync();
@@ -127,7 +126,7 @@ public class BlogPostService(
             await ReleaseFeaturedAsync(request.CategoryId, request.IsFeatured, request.Id);
 
             oldUploads = UploadPaths.Of(post);
-            mapper.Map(request, post);
+            mapper.Apply(request, post);
             await SetTagsAsync(post, request.Tags);
 
             await unitOfWork.SaveChangesAsync();

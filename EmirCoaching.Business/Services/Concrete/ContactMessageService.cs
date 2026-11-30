@@ -1,4 +1,3 @@
-using AutoMapper;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Mapping;
@@ -13,7 +12,7 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class ContactMessageService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     IConsentRecordService consentRecordService,
     IValidator<CreateContactMessageRequest> validator,
     ILogger<ContactMessageService> logger) : IContactMessageService
@@ -26,7 +25,7 @@ public class ContactMessageService(
         if (errors.Count > 0)
             return Result.Invalid(errors);
 
-        var message = mapper.Map<ContactMessage>(request);
+        var message = mapper.ToEntity(request);
         message.Status = ContactMessageStatus.Yeni;
         await unitOfWork.ContactMessages.AddAsync(message);
 
@@ -49,7 +48,7 @@ public class ContactMessageService(
     public async Task<Result<PagedResult<ContactMessageResponse>>> GetPagedAsync(ContactMessageStatus? status, int page, int size)
     {
         var messages = await unitOfWork.ContactMessages.GetPagedAsync(status, page, size);
-        return Result<PagedResult<ContactMessageResponse>>.Success(mapper.MapPaged<ContactMessage, ContactMessageResponse>(messages));
+        return Result<PagedResult<ContactMessageResponse>>.Success(DtoMapper.ToPaged(messages, mapper.ToResponse));
     }
 
     // KVKK silme talebi: kayıt onaylarıyla birlikte kalıcı silinir

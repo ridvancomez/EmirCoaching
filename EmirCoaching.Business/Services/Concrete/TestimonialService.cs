@@ -1,4 +1,4 @@
-using AutoMapper;
+using EmirCoaching.Business.Mapping;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -11,20 +11,23 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class TestimonialService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     IValidator<CreateTestimonialRequest> createValidator,
     IValidator<UpdateTestimonialRequest> updateValidator,
     ILogger<TestimonialService> logger)
     : CrudService<Testimonial, TestimonialResponse, CreateTestimonialRequest, UpdateTestimonialRequest>(
         unitOfWork.Testimonials, unitOfWork, mapper, createValidator, updateValidator, logger), ITestimonialService
 {
+    protected override TestimonialResponse ToResponse(Testimonial testimonial) => Mapper.ToResponse(testimonial);
+    protected override void Apply(CreateTestimonialRequest request, Testimonial testimonial) => Mapper.Apply(request, testimonial);
+
     public async Task<Result<IReadOnlyList<TestimonialResponse>>> GetAllAsync(int? packageId) =>
         Result<IReadOnlyList<TestimonialResponse>>.Success(
-            Mapper.Map<List<TestimonialResponse>>(await UnitOfWork.Testimonials.GetOrderedAsync(packageId)));
+            (await UnitOfWork.Testimonials.GetOrderedAsync(packageId)).Select(Mapper.ToResponse).ToList());
 
     public async Task<Result<IReadOnlyList<TestimonialResponse>>> GetHomeAsync() =>
         Result<IReadOnlyList<TestimonialResponse>>.Success(
-            Mapper.Map<List<TestimonialResponse>>(await UnitOfWork.Testimonials.GetHomeAsync()));
+            (await UnitOfWork.Testimonials.GetHomeAsync()).Select(Mapper.ToResponse).ToList());
 
     protected override Task<IReadOnlyList<Testimonial>> ListAsync() => UnitOfWork.Testimonials.GetOrderedAsync();
 

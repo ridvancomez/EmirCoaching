@@ -1,4 +1,4 @@
-using AutoMapper;
+using EmirCoaching.Business.Mapping;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -11,13 +11,16 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class BlogCategoryService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     IValidator<CreateBlogCategoryRequest> createValidator,
     IValidator<UpdateBlogCategoryRequest> updateValidator,
     ILogger<BlogCategoryService> logger)
     : CrudService<BlogCategory, BlogCategoryResponse, CreateBlogCategoryRequest, UpdateBlogCategoryRequest>(
         unitOfWork.BlogCategories, unitOfWork, mapper, createValidator, updateValidator, logger), IBlogCategoryService
 {
+    protected override BlogCategoryResponse ToResponse(BlogCategory blogCategory) => Mapper.ToResponse(blogCategory);
+    protected override void Apply(CreateBlogCategoryRequest request, BlogCategory blogCategory) => Mapper.Apply(request, blogCategory);
+
     protected override async Task<Result> CheckAsync(CreateBlogCategoryRequest request, int? id) =>
         await UnitOfWork.BlogCategories.SlugExistsAsync(request.Slug, id)
             ? Result.Conflict("Bu slug başka bir kategoride kullanılıyor.")

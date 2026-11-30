@@ -1,4 +1,4 @@
-using AutoMapper;
+using EmirCoaching.Business.Mapping;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -11,16 +11,19 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class SocialLinkService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     IValidator<CreateSocialLinkRequest> createValidator,
     IValidator<UpdateSocialLinkRequest> updateValidator,
     ILogger<SocialLinkService> logger)
     : CrudService<SocialLink, SocialLinkResponse, CreateSocialLinkRequest, UpdateSocialLinkRequest>(
         unitOfWork.SocialLinks, unitOfWork, mapper, createValidator, updateValidator, logger), ISocialLinkService
 {
+    protected override SocialLinkResponse ToResponse(SocialLink socialLink) => Mapper.ToResponse(socialLink);
+    protected override void Apply(CreateSocialLinkRequest request, SocialLink socialLink) => Mapper.Apply(request, socialLink);
+
     public async Task<Result<IReadOnlyList<SocialLinkResponse>>> GetActiveAsync() =>
         Result<IReadOnlyList<SocialLinkResponse>>.Success(
-            Mapper.Map<List<SocialLinkResponse>>(await UnitOfWork.SocialLinks.GetActiveOrderedAsync()));
+            (await UnitOfWork.SocialLinks.GetActiveOrderedAsync()).Select(Mapper.ToResponse).ToList());
 
     protected override Task<IReadOnlyList<SocialLink>> ListAsync() => UnitOfWork.SocialLinks.GetOrderedAsync();
 

@@ -1,4 +1,4 @@
-using AutoMapper;
+using EmirCoaching.Business.Mapping;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -12,7 +12,7 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class TransformationService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     IValidator<CreateTransformationRequest> createValidator,
     IValidator<UpdateTransformationRequest> updateValidator,
     IUploadCleanupService uploadCleanup,
@@ -24,19 +24,19 @@ public class TransformationService(
     {
         var order = sort == "en-eskiler" ? TransformationSort.EnEskiler : TransformationSort.EnYeniler;
         var transformations = await unitOfWork.Transformations.GetListAsync(typeSlug, order);
-        return Result<IReadOnlyList<TransformationResponse>>.Success(mapper.Map<List<TransformationResponse>>(transformations));
+        return Result<IReadOnlyList<TransformationResponse>>.Success(transformations.Select(mapper.ToResponse).ToList());
     }
 
     public async Task<Result<IReadOnlyList<TransformationResponse>>> GetHomeAsync() =>
         Result<IReadOnlyList<TransformationResponse>>.Success(
-            mapper.Map<List<TransformationResponse>>(await unitOfWork.Transformations.GetForHomeAsync()));
+            (await unitOfWork.Transformations.GetForHomeAsync()).Select(mapper.ToResponse).ToList());
 
     // Site: pasif değişim bulunamadı sayılır
     public Task<Result<TransformationDetailResponse>> GetDetailAsync(int id) => GetDetailAsync(id, activeOnly: true);
 
     public async Task<Result<IReadOnlyList<TransformationResponse>>> GetAllAsync() =>
         Result<IReadOnlyList<TransformationResponse>>.Success(
-            mapper.Map<List<TransformationResponse>>(await unitOfWork.Transformations.GetOrderedListAsync()));
+            (await unitOfWork.Transformations.GetOrderedListAsync()).Select(mapper.ToResponse).ToList());
 
     public Task<Result<TransformationDetailResponse>> GetByIdAsync(int id) => GetDetailAsync(id, activeOnly: false);
 
@@ -49,9 +49,9 @@ public class TransformationService(
             return Result<TransformationDetailResponse>.NotFound(TransformationNotFound);
         }
 
-        return Result<TransformationDetailResponse>.Success(mapper.Map<TransformationDetailResponse>(transformation) with
+        return Result<TransformationDetailResponse>.Success(mapper.ToDetailResponse(transformation) with
         {
-            Metrics = mapper.Map<List<TransformationMetricResponse>>(transformation.Metrics.OrderBy(m => m.SortOrder))
+            Metrics = transformation.Metrics.OrderBy(m => m.SortOrder).Select(mapper.ToResponse).ToList()
         });
     }
 
@@ -62,7 +62,7 @@ public class TransformationService(
         if (errors.Count > 0)
             return Result<int>.Invalid(errors);
 
-        var transformation = mapper.Map<Transformation>(request);
+        var transformation = mapper.ToEntity(request);
         SyncMetrics(transformation, request);
 
         await unitOfWork.Transformations.AddAsync(transformation);
@@ -87,7 +87,7 @@ public class TransformationService(
             return Result.Invalid("Gönderilen ölçümlerden biri bu değişime ait değil veya tekrar ediyor.");
 
         var oldUploads = UploadPaths.Of(transformation);
-        mapper.Map(request, transformation);
+        mapper.Apply(request, transformation);
         SyncMetrics(transformation, request);
 
         await unitOfWork.SaveChangesAsync();

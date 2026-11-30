@@ -1,4 +1,4 @@
-using AutoMapper;
+using EmirCoaching.Business.Mapping;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -10,7 +10,7 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class PageContentService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     IValidator<UpdatePageContentRequest> validator,
     IUploadCleanupService uploadCleanup,
     ILogger<PageContentService> logger) : IPageContentService
@@ -21,7 +21,7 @@ public class PageContentService(
     {
         var pages = await unitOfWork.PageContents.GetAllAsync();
         return Result<IReadOnlyList<PageContentResponse>>.Success(
-            mapper.Map<List<PageContentResponse>>(pages.OrderBy(p => p.PageKey)));
+            pages.OrderBy(p => p.PageKey).Select(mapper.ToResponse).ToList());
     }
 
     public async Task<Result<PageContentResponse>> GetByPageKeyAsync(string pageKey)
@@ -33,7 +33,7 @@ public class PageContentService(
             return Result<PageContentResponse>.NotFound(PageNotFound);
         }
 
-        return Result<PageContentResponse>.Success(mapper.Map<PageContentResponse>(page));
+        return Result<PageContentResponse>.Success(mapper.ToResponse(page));
     }
 
     public async Task<Result> UpdateAsync(string pageKey, UpdatePageContentRequest request)
@@ -48,7 +48,7 @@ public class PageContentService(
             return Result.NotFound(PageNotFound);
 
         var oldUploads = UploadPaths.Of(page);
-        mapper.Map(request, page);
+        mapper.Apply(request, page);
         unitOfWork.PageContents.Update(page);
         await unitOfWork.SaveChangesAsync();
         await uploadCleanup.DeleteUnusedAsync(oldUploads.Except(UploadPaths.Of(page)));

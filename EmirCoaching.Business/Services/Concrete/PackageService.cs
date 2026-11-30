@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+﻿using EmirCoaching.Business.Mapping;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -12,7 +12,7 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class PackageService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     IValidator<CreatePackageRequest> createValidator,
     IValidator<UpdatePackageRequest> updateValidator,
     ILogger<PackageService> logger) : IPackageService
@@ -21,7 +21,7 @@ public class PackageService(
 
     public async Task<Result<IReadOnlyList<PackageResponse>>> GetListAsync() =>
         Result<IReadOnlyList<PackageResponse>>.Success(
-            mapper.Map<List<PackageResponse>>(await unitOfWork.Packages.GetActiveListAsync()));
+            (await unitOfWork.Packages.GetActiveListAsync()).Select(mapper.ToResponse).ToList());
 
     public async Task<Result<PackageDetailResponse>> GetDetailAsync(string slug)
     {
@@ -32,12 +32,12 @@ public class PackageService(
             return Result<PackageDetailResponse>.NotFound("Paket bulunamadı.");
         }
 
-        return Result<PackageDetailResponse>.Success(mapper.Map<PackageDetailResponse>(package));
+        return Result<PackageDetailResponse>.Success(mapper.ToDetailResponse(package));
     }
 
     public async Task<Result<IReadOnlyList<PackageResponse>>> GetAllAsync() =>
         Result<IReadOnlyList<PackageResponse>>.Success(
-            mapper.Map<List<PackageResponse>>(await unitOfWork.Packages.GetOrderedListAsync()));
+            (await unitOfWork.Packages.GetOrderedListAsync()).Select(mapper.ToResponse).ToList());
 
     public async Task<Result<PackageDetailResponse>> GetByIdAsync(int id)
     {
@@ -48,7 +48,7 @@ public class PackageService(
             return Result<PackageDetailResponse>.NotFound("Paket bulunamadı.");
         }
 
-        return Result<PackageDetailResponse>.Success(mapper.Map<PackageDetailResponse>(package));
+        return Result<PackageDetailResponse>.Success(mapper.ToDetailResponse(package));
     }
 
     public async Task<Result<int>> CreateAsync(CreatePackageRequest request)
@@ -60,7 +60,7 @@ public class PackageService(
         if (await unitOfWork.Packages.SlugExistsAsync(request.Slug))
             return Result<int>.Conflict(SlugInUse);
 
-        var package = mapper.Map<Package>(request);
+        var package = mapper.ToEntity(request);
         SyncChildren(package, request);
 
         await unitOfWork.BeginTransactionAsync();
@@ -104,7 +104,7 @@ public class PackageService(
             // Paket değişmeden önce çalışmalı: aksi halde eski ve yeni öne çıkan aynı SaveChanges'e düşer
             await ReleaseFeaturedAsync(request.Location, request.IsFeatured, request.Id);
 
-            mapper.Map(request, package);
+            mapper.Apply(request, package);
             SyncChildren(package, request);
 
             await unitOfWork.SaveChangesAsync();

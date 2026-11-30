@@ -52,7 +52,10 @@ Entity asla HTTP yanıtında dışarı çıkmaz — DTO kullanılır.
 
 ### **Business** (`EmirCoaching.Business`)
 - Service interface'leri (`IPackageService`, vb.)
-- DTO tanımları ve mapping (AutoMapper veya manuel)
+- DTO tanımları ve mapping: elle yazılır, `Mapping/DtoMapper` (alana göre `DtoMapper.{Alan}.cs` partial dosyaları). AutoMapper kullanılmaz (ücretsiz sürümünde güvenlik açığı var, yenisi lisanslı)
+  - `ToResponse` / `ToDetailResponse`: entity → yanıt; `ToEntity`: Create isteği → yeni entity; `Apply(request, entity)`: güncelleme. Yalnızca düz alanlar; Id ve alt koleksiyonlar servislerde kurulur
+  - **Yeni bir Request/Response/entity alanı eklenince DtoMapper'a da eklenir**; `DtoMapperTests` unutulan alanı yakalar (istekte entity'ye yazılmayan alan oradaki listeye eklenir)
+  - Sayfalı liste: `DtoMapper.ToPaged(page, mapper.ToResponse)`
 - FluentValidation validator'ları
 - `Result<T>` döndürme
 - **Önemli:** Entity asla dışarı sızmaz
@@ -62,7 +65,7 @@ Entity asla HTTP yanıtında dışarı çıkmaz — DTO kullanılır.
 - Dependency Injection setup
 - Auth (JWT), CORS, middleware
 - Yüklenen dosyalar (`wwwroot/uploads`) burada durur; DB'de göreli yol tutulur, yanıtta `Storage:PublicBaseUrl` ile tam URL döner
-  - Response'ta alan adı `*Url` (`CoverImageUrl`), Request'te `*Path` (`CoverImagePath`); çeviri `MappingProfile`'da `PublicUrlConverter` / `RequiredPublicUrlConverter` ile
+  - Response'ta alan adı `*Url` (`CoverImageUrl`), Request'te `*Path` (`CoverImagePath`); çeviri `DtoMapper`'da `Url(...)` / `RequiredUrl(...)` ile (`StorageOptions.ToPublicUrl`)
   - Yalnızca `/uploads/...` yolları API adresini alır; sitenin kendi görselleri (`/images/...`) göreli kalır
   - Yükleme akışı: panel görseli önce `POST /api/v1/admin/uploads/images` ile yükler (multipart `file` + isteğe bağlı `folder`; jpg/jpeg/png/webp, en fazla 5 MB, içerik imzası kontrol edilir) → `{ path, url }`; sonra kayıt isteğinin `*Path` alanına yazar. Yasal metinler PDF değil HTML'dir; yalnızca seed sürümleri PDF
   - Görsel temizliği (`IUploadCleanupService`): görseli değişen veya silinen kaydın eski dosyası, silinmemiş başka hiçbir kayıt kullanmıyorsa kaydettikten **sonra** silinir (`UploadPaths.Of(entity)` eski yolları bulur). `CrudService`'te `ReleaseUploadsAsync` ezilir; kendi akışı olan serviste `DeleteUnusedAsync` doğrudan çağrılır. Yasal metin PDF'leri (eski sürümler dahil) hiç silinmez
@@ -256,7 +259,7 @@ Sayfalı listeler `PagedResult<T>` döner (`EmirCoaching.Business/Common/PagedRe
 public async Task<Result<PagedResult<BlogPostResponse>>> GetPagedAsync(string? categorySlug, int page, int size)
 {
     var posts = await unitOfWork.BlogPosts.GetPublishedPagedAsync(categorySlug, page, size);
-    return Result<PagedResult<BlogPostResponse>>.Success(mapper.MapPaged<BlogPost, BlogPostResponse>(posts));
+    return Result<PagedResult<BlogPostResponse>>.Success(DtoMapper.ToPaged(posts, mapper.ToResponse));
 }
 ```
 
@@ -418,14 +421,14 @@ logger.LogWarning("Paket {Slug} bulunamadı", slug);
 public async Task<Result<PackageResponse>> GetByIdAsync(int id)
 {
     var package = await unitOfWork.Packages.GetByIdAsync(id);
-    return Result<PackageResponse>.Success(mapper.Map<PackageResponse>(package));
+    return Result<PackageResponse>.Success(mapper.ToResponse(package));
 }
 
 // ✗ Yanlış — sync call
 public async Task<Result<PackageResponse>> GetByIdAsync(int id)
 {
     var package = unitOfWork.Packages.GetById(id); // ❌ sync
-    return Result<PackageResponse>.Success(mapper.Map<PackageResponse>(package));
+    return Result<PackageResponse>.Success(mapper.ToResponse(package));
 }
 
 // ✗ Yanlış — .Result (deadlock riski)
@@ -484,7 +487,7 @@ public class TestimonialRepository(AppDbContext context)
 - **DTO:** `Create{Entity}Request`, `Update{Entity}Request : Create{Entity}Request, IUpdateRequest`, `{Entity}Response` (`Dtos/{Entity}Dtos.cs`). Entity asla dışarı çıkmaz.
 - **Dönüş:** her metot `Result` / `Result<T>`
 - **Hata:** try/catch yok; beklenmeyen hata `GlobalExceptionHandler`'a gider. Transaction açan yerde yalnızca `catch { Rollback; throw; }`
-- **DI:** primary constructor (`IUnitOfWork`, `IMapper`, `IValidator<>`, `ILogger<>`)
+- **DI:** primary constructor (`IUnitOfWork`, `DtoMapper`, `IValidator<>`, `ILogger<>`)
 
 ### Basit CRUD: `CrudService` tabanı
 
@@ -494,12 +497,16 @@ Ek iş akışı olmayan içerikler (SSS, sayaç, yorum, sosyal link/post, blog k
 public interface IBlogCategoryService
     : ICrudService<BlogCategoryResponse, CreateBlogCategoryRequest, UpdateBlogCategoryRequest>;
 
-public class BlogCategoryService(IUnitOfWork unitOfWork, IMapper mapper,
+public class BlogCategoryService(IUnitOfWork unitOfWork, DtoMapper mapper,
     IValidator<CreateBlogCategoryRequest> createValidator, IValidator<UpdateBlogCategoryRequest> updateValidator,
     ILogger<BlogCategoryService> logger)
     : CrudService<BlogCategory, BlogCategoryResponse, CreateBlogCategoryRequest, UpdateBlogCategoryRequest>(
         unitOfWork.BlogCategories, unitOfWork, mapper, createValidator, updateValidator, logger), IBlogCategoryService
 {
+    // eşleme DtoMapper'dadır; taban yalnızca yönlendirmeyi ister
+    protected override BlogCategoryResponse ToResponse(BlogCategory category) => Mapper.ToResponse(category);
+    protected override void Apply(CreateBlogCategoryRequest request, BlogCategory category) => Mapper.Apply(request, category);
+
     // slug/platform çakışması, ilişkili kayıt kontrolü (id güncellemede dolu)
     protected override async Task<Result> CheckAsync(CreateBlogCategoryRequest request, int? id) =>
         await UnitOfWork.BlogCategories.SlugExistsAsync(request.Slug, id)
@@ -572,18 +579,18 @@ Klasörler test edilen kodu izler:
 
 ```
 EmirCoaching.Tests/
-├── Common/       ChildListSync, StorageOptions, UploadPaths, SlugHelper (mock yok)
+├── Common/       ChildListSync, StorageOptions, UploadPaths, SlugHelper, DtoMapper (mock yok)
 ├── Validators/   ValidationRules, Türkçe mesajlar, FieldNames kapsamı
 ├── Services/     {Service}Tests.cs — her servis için bir dosya
 ├── Repositories/ soft delete, query filter, kalıcı silme, sorgu sırası (SQLite)
 └── Helpers/      TestMapper, TestUserManager, TestSetup, SqliteDatabase
 ```
 
-- `Helpers/TestMapper.Create()`: gerçek `MappingProfile`'ı DI ile kurar (`PublicUrlConverter` `StorageOptions`'ı DI'dan alır); `PublicBaseUrl = TestMapper.PublicBaseUrl`
+- `Helpers/TestMapper.Create()`: gerçek `DtoMapper` (`StorageOptions.PublicBaseUrl = TestMapper.PublicBaseUrl`)
 - `Helpers/TestUserManager.Create()`: `UserManager<AppUser>` sınıf olduğu için mock'u kurucuya `IUserStore` verilerek oluşturulur
 - `Helpers/TestSetup`: `[ModuleInitializer]` ile `TurkishValidation.Configure()` — mesajlar API'deki gibi Türkçe
 - Validator'lar gerçek sınıflarıyla verilir (`new CreateFaqRequestValidator()`), logger `NullLogger<T>.Instance`
-- Kural bekçisi testler: `TurkishMessagesTests.FieldNames_CoversEveryRequestProperty` (`FieldNames`'te karşılığı olmayan Request alanı) ve `UploadReferenceRepositoryTests.CoveredPathColumns_MatchEveryPathColumnInModel` (yeni `*Path` kolonu: `UploadReferenceRepository`'ye ve testteki listeye eklenir)
+- Kural bekçisi testler: `TurkishMessagesTests.FieldNames_CoversEveryRequestProperty` (`FieldNames`'te karşılığı olmayan Request alanı) ve `UploadReferenceRepositoryTests.CoveredPathColumns_MatchEveryPathColumnInModel` (yeni `*Path` kolonu: `UploadReferenceRepository`'ye ve testteki listeye eklenir) ve `DtoMapperTests` (eşlemede unutulan alan)
 
 ### Servis testi şablonu
 
@@ -683,7 +690,7 @@ public async Task<Result<int>> CreateAsync(CreatePackageRequest request)
     if (await unitOfWork.Packages.SlugExistsAsync(request.Slug))
         return Result<int>.Conflict(SlugInUse);
 
-    var package = mapper.Map<Package>(request);
+    var package = mapper.ToEntity(request);
     SyncChildren(package, request);
 
     await unitOfWork.BeginTransactionAsync();

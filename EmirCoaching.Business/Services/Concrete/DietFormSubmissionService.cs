@@ -1,4 +1,3 @@
-using AutoMapper;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Mapping;
@@ -13,7 +12,7 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class DietFormSubmissionService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     IConsentRecordService consentRecordService,
     IValidator<CreateDietFormSubmissionRequest> validator,
     IValidator<UpdateDietFormSubmissionClientFormRequest> clientFormValidator,
@@ -33,7 +32,7 @@ public class DietFormSubmissionService(
             return Result.Invalid("Seçilen paket bulunamadı.");
         }
 
-        var submission = mapper.Map<DietFormSubmission>(request);
+        var submission = mapper.ToEntity(request);
         submission.Email = request.Email.Trim().ToLowerInvariant();
         submission.PhoneNumber = PhoneHelper.Normalize(request.PhoneNumber);
 
@@ -62,7 +61,7 @@ public class DietFormSubmissionService(
     {
         var submissions = await unitOfWork.DietFormSubmissions.GetPagedAsync(status, page, size);
         return Result<PagedResult<DietFormSubmissionResponse>>.Success(
-            mapper.MapPaged<DietFormSubmission, DietFormSubmissionResponse>(submissions));
+            DtoMapper.ToPaged(submissions, mapper.ToResponse));
     }
 
     // KVKK silme talebi: kayıt onaylarıyla birlikte kalıcı silinir

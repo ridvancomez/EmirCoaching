@@ -1,4 +1,3 @@
-using AutoMapper;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Mapping;
@@ -9,11 +8,11 @@ using EmirCoaching.Entities.Identity;
 
 namespace EmirCoaching.Business.Services.Concrete;
 
-public class LoginAttemptService(IUnitOfWork unitOfWork, IMapper mapper) : ILoginAttemptService
+public class LoginAttemptService(IUnitOfWork unitOfWork, DtoMapper mapper) : ILoginAttemptService
 {
     public async Task<Result<PagedResult<LoginAttemptResponse>>> GetPagedAsync(LoginAttemptResult? result, int page, int size)
     {
         var attempts = await unitOfWork.LoginAttempts.GetPagedAsync(result, page, size);
-        return Result<PagedResult<LoginAttemptResponse>>.Success(mapper.MapPaged<LoginAttempt, LoginAttemptResponse>(attempts));
+        return Result<PagedResult<LoginAttemptResponse>>.Success(DtoMapper.ToPaged(attempts, mapper.ToResponse));
     }
 }

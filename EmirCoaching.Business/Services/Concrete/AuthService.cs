@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+﻿using EmirCoaching.Business.Mapping;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -16,7 +16,7 @@ public class AuthService(
     UserManager<AppUser> userManager,
     IUnitOfWork unitOfWork,
     IJwtTokenService tokenService,
-    IMapper mapper,
+    DtoMapper mapper,
     IOptions<JwtOptions> options,
     IValidator<LoginRequest> loginValidator,
     IValidator<UpdateProfileRequest> profileValidator,
@@ -141,7 +141,7 @@ public class AuthService(
             return Result<CurrentUserResponse>.NotFound(UserNotFound);
 
         var roles = await userManager.GetRolesAsync(user);
-        return Result<CurrentUserResponse>.Success(mapper.Map<CurrentUserResponse>(user) with { Roles = roles.ToList() });
+        return Result<CurrentUserResponse>.Success(mapper.ToCurrentUserResponse(user, roles.ToList()));
     }
 
     public async Task<Result> UpdateProfileAsync(int userId, UpdateProfileRequest request)
@@ -155,7 +155,7 @@ public class AuthService(
             return Result.NotFound(UserNotFound);
 
         var oldUploads = UploadPaths.Of(user);
-        mapper.Map(request, user);
+        mapper.Apply(request, user);
 
         var updated = await userManager.UpdateAsync(user);
         if (!updated.Succeeded)

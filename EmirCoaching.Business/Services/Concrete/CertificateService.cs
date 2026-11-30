@@ -1,4 +1,4 @@
-using AutoMapper;
+using EmirCoaching.Business.Mapping;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -11,7 +11,7 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class CertificateService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     IValidator<CreateCertificateRequest> createValidator,
     IValidator<UpdateCertificateRequest> updateValidator,
     IUploadCleanupService uploadCleanup,
@@ -19,9 +19,12 @@ public class CertificateService(
     : CrudService<Certificate, CertificateResponse, CreateCertificateRequest, UpdateCertificateRequest>(
         unitOfWork.Certificates, unitOfWork, mapper, createValidator, updateValidator, logger), ICertificateService
 {
+    protected override CertificateResponse ToResponse(Certificate certificate) => Mapper.ToResponse(certificate);
+    protected override void Apply(CreateCertificateRequest request, Certificate certificate) => Mapper.Apply(request, certificate);
+
     public async Task<Result<IReadOnlyList<CertificateResponse>>> GetActiveAsync() =>
         Result<IReadOnlyList<CertificateResponse>>.Success(
-            Mapper.Map<List<CertificateResponse>>(await UnitOfWork.Certificates.GetActiveOrderedAsync()));
+            (await UnitOfWork.Certificates.GetActiveOrderedAsync()).Select(Mapper.ToResponse).ToList());
 
     protected override Task<IReadOnlyList<Certificate>> ListAsync() => UnitOfWork.Certificates.GetOrderedAsync();
 

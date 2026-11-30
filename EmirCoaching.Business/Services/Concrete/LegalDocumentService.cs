@@ -1,4 +1,4 @@
-using AutoMapper;
+using EmirCoaching.Business.Mapping;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -12,7 +12,7 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class LegalDocumentService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     IValidator<PublishLegalDocumentRequest> validator,
     ILogger<LegalDocumentService> logger) : ILegalDocumentService
 {
@@ -32,12 +32,12 @@ public class LegalDocumentService(
         var document = await unitOfWork.LegalDocuments.GetCurrentAsync(type);
         return document is null
             ? Result<LegalDocumentResponse>.NotFound("Belge bulunamadı.")
-            : Result<LegalDocumentResponse>.Success(mapper.Map<LegalDocumentResponse>(document));
+            : Result<LegalDocumentResponse>.Success(mapper.ToResponse(document));
     }
 
     public async Task<Result<IReadOnlyList<LegalDocumentRevisionResponse>>> GetRevisionsAsync(LegalDocumentType type) =>
         Result<IReadOnlyList<LegalDocumentRevisionResponse>>.Success(
-            mapper.Map<List<LegalDocumentRevisionResponse>>(await unitOfWork.LegalDocuments.GetRevisionsAsync(type)));
+            (await unitOfWork.LegalDocuments.GetRevisionsAsync(type)).Select(mapper.ToResponse).ToList());
 
     public async Task<Result<LegalDocumentResponse>> PublishNewVersionAsync(LegalDocumentType type, PublishLegalDocumentRequest request)
     {
@@ -89,6 +89,6 @@ public class LegalDocumentService(
         }
 
         logger.LogInformation("{Type} belgesinin {Version}. sürümü yayınlandı", type, document.Version);
-        return Result<LegalDocumentResponse>.Success(mapper.Map<LegalDocumentResponse>(document));
+        return Result<LegalDocumentResponse>.Success(mapper.ToResponse(document));
     }
 }

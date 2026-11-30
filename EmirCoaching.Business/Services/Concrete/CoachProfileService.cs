@@ -1,4 +1,4 @@
-using AutoMapper;
+using EmirCoaching.Business.Mapping;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -9,7 +9,7 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class CoachProfileService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     ILogger<CoachProfileService> logger) : ICoachProfileService
 {
     public async Task<Result<CoachProfileResponse>> GetAsync()
@@ -21,6 +21,6 @@ public class CoachProfileService(
             return Result<CoachProfileResponse>.NotFound("Koç profili bulunamadı.");
         }
 
-        return Result<CoachProfileResponse>.Success(mapper.Map<CoachProfileResponse>(coach));
+        return Result<CoachProfileResponse>.Success(mapper.ToCoachProfileResponse(coach));
     }
 }

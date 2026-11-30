@@ -1,4 +1,4 @@
-using AutoMapper;
+using EmirCoaching.Business.Mapping;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -10,7 +10,7 @@ namespace EmirCoaching.Business.Services.Concrete;
 
 public class DietProgramService(
     IUnitOfWork unitOfWork,
-    IMapper mapper,
+    DtoMapper mapper,
     IValidator<UpdateDietProgramRequest> validator,
     IUploadCleanupService uploadCleanup,
     ILogger<DietProgramService> logger) : IDietProgramService
@@ -23,7 +23,7 @@ public class DietProgramService(
         var program = await unitOfWork.DietPrograms.GetActiveAsync();
         return program is null
             ? Result<DietProgramResponse>.NotFound(ProgramNotFound)
-            : Result<DietProgramResponse>.Success(mapper.Map<DietProgramResponse>(program));
+            : Result<DietProgramResponse>.Success(mapper.ToResponse(program));
     }
 
     public async Task<Result<DietProgramResponse>> GetAsync()
@@ -31,7 +31,7 @@ public class DietProgramService(
         var program = await unitOfWork.DietPrograms.GetByIdAsync(ProgramId);
         return program is null
             ? Result<DietProgramResponse>.NotFound(ProgramNotFound)
-            : Result<DietProgramResponse>.Success(mapper.Map<DietProgramResponse>(program));
+            : Result<DietProgramResponse>.Success(mapper.ToResponse(program));
     }
 
     public async Task<Result> UpdateAsync(UpdateDietProgramRequest request)
@@ -45,7 +45,7 @@ public class DietProgramService(
             return Result.NotFound(ProgramNotFound);
 
         var oldUploads = UploadPaths.Of(program);
-        mapper.Map(request, program);
+        mapper.Apply(request, program);
 
         await unitOfWork.SaveChangesAsync();
         await uploadCleanup.DeleteUnusedAsync(oldUploads.Except(UploadPaths.Of(program)));
