@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Concrete;
@@ -19,6 +19,7 @@ public class PackageServiceTests
     private readonly Mock<IPackageRepository> _packages = new();
     private readonly Mock<IPackageModuleRepository> _modules = new();
     private readonly Mock<IPackageHighlightRepository> _highlights = new();
+    private readonly Mock<IBlogPostRepository> _blogPosts = new();
     private readonly PackageService _service;
 
     public PackageServiceTests()
@@ -26,6 +27,7 @@ public class PackageServiceTests
         _uow.Setup(u => u.Packages).Returns(_packages.Object);
         _uow.Setup(u => u.PackageModules).Returns(_modules.Object);
         _uow.Setup(u => u.PackageHighlights).Returns(_highlights.Object);
+        _uow.Setup(u => u.BlogPosts).Returns(_blogPosts.Object);
 
         _service = new PackageService(_uow.Object, TestMapper.Create(),
             new CreatePackageRequestValidator(), new UpdatePackageRequestValidator(),
@@ -293,6 +295,19 @@ public class PackageServiceTests
         result.IsSuccess.Should().BeTrue();
         _packages.Verify(r => r.Remove(package), Times.Once);
         _uow.Verify(u => u.SaveChangesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ClearsRecommendationOnBlogPosts()
+    {
+        // Arrange — soft delete'te veritabanının SET NULL'u çalışmaz; yazı paneldeki kaydı engellemesin
+        _packages.Setup(r => r.GetByIdWithDetailsAsync(1)).ReturnsAsync(ExistingPackage());
+
+        // Act
+        await _service.DeleteAsync(1);
+
+        // Assert
+        _blogPosts.Verify(r => r.ClearRecommendedPackageAsync(It.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { 1 }))), Times.Once);
     }
 
     [Fact]

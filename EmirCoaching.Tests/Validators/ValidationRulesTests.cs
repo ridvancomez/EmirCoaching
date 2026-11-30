@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using EmirCoaching.Business.Validation;
 using FluentValidation;
 
@@ -40,7 +40,11 @@ public class ValidationRulesTests
     [InlineData("0532 123 45 67", true)]
     [InlineData("+90 (532) 123-45-67", true)]
     [InlineData("05321234567", true)]
+    [InlineData("+90 532 123 45 67", true)]
     [InlineData("12345", false)]           // çok kısa
+    [InlineData("+12345678901234567890", false)] // 21 karakter: kolon 20
+    [InlineData("----------", false)]      // rakam yok
+    [InlineData("(((( 123 ))))", false)]   // 10 rakamdan az
     [InlineData("0532 abc 45 67", false)]  // harf
     [InlineData("", false)]
     public void Phone_ValidatesFormat(string phone, bool expected)
@@ -102,8 +106,22 @@ public class ValidationRulesTests
     [InlineData("uploads/a.jpg", false)]               // '/' ile başlamıyor
     [InlineData("/uploads/../appsettings.json", false)] // üst klasöre çıkma
     [InlineData("https://baska.site/a.jpg", false)]
+    [InlineData("//baska.site/a.jpg", false)]          // protokolsüz adres başka sunucuya gider
+    [InlineData("/\\baska.site/a.jpg", false)]
     public void SitePath_RequiresRootRelativePathWithoutTraversal(string? path, bool expected)
     {
         IsValid(v => v.RuleFor(x => x.OptionalText).SitePath(), new Model(OptionalText: path)).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("/paketler", true)]
+    [InlineData("https://www.shopier.com/x", true)]
+    [InlineData("javascript:alert(1)", false)]
+    [InlineData("http://baska.site", false)]
+    [InlineData("//baska.site", false)]
+    public void SiteLink_AllowsSitePathOrHttpsUrl(string? link, bool expected)
+    {
+        IsValid(v => v.RuleFor(x => x.OptionalText).SiteLink(), new Model(OptionalText: link)).Should().Be(expected);
     }
 }

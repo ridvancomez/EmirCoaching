@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Services.Abstract;
 using EmirCoaching.Business.Services.Concrete;
@@ -25,7 +25,7 @@ public class UploadServiceTests
     public async Task UploadImageAsync_ReturnsStoredPathAndPublicUrl()
     {
         // Arrange
-        _storage.Setup(s => s.SaveImageAsync(_file, "blog")).ReturnsAsync("/uploads/blog/a.jpg");
+        _storage.Setup(s => s.SaveImageAsync(_file, "blog")).ReturnsAsync(Result<string>.Success("/uploads/blog/a.jpg"));
 
         // Act
         var result = await _service.UploadImageAsync(_file, " blog ");
@@ -42,7 +42,7 @@ public class UploadServiceTests
     public async Task UploadImageAsync_WithBlankFolder_UsesDefaultFolder(string? folder)
     {
         // Arrange
-        _storage.Setup(s => s.SaveImageAsync(_file, null)).ReturnsAsync("/uploads/images/a.jpg");
+        _storage.Setup(s => s.SaveImageAsync(_file, null)).ReturnsAsync(Result<string>.Success("/uploads/images/a.jpg"));
 
         // Act
         await _service.UploadImageAsync(_file, folder);
@@ -55,7 +55,7 @@ public class UploadServiceTests
     public async Task UploadImageAsync_WithRejectedFile_ReturnsValidationError()
     {
         // Arrange
-        _storage.Setup(s => s.SaveImageAsync(_file, It.IsAny<string?>())).ThrowsAsync(new ArgumentException("Dosya boş."));
+        _storage.Setup(s => s.SaveImageAsync(_file, It.IsAny<string?>())).ReturnsAsync(Result<string>.Invalid("Dosya boş."));
 
         // Act
         var result = await _service.UploadImageAsync(_file, "blog");

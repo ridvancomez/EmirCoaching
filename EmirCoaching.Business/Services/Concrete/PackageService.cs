@@ -1,4 +1,4 @@
-using AutoMapper;
+﻿using AutoMapper;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -128,6 +128,7 @@ public class PackageService(
             return Result.NotFound("Paket bulunamadı.");
 
         unitOfWork.Packages.Remove(package);
+        await unitOfWork.BlogPosts.ClearRecommendedPackageAsync([id]);
         await unitOfWork.SaveChangesAsync();
 
         logger.LogInformation("Paket {Id} silindi", id);
@@ -142,6 +143,7 @@ public class PackageService(
 
         foreach (var package in loaded.Value!)
             unitOfWork.Packages.Remove(package);
+        await unitOfWork.BlogPosts.ClearRecommendedPackageAsync(loaded.Value!.Select(p => p.Id).ToList());
         await unitOfWork.SaveChangesAsync();
 
         logger.LogInformation("{Count} paket silindi: {Ids}", loaded.Value!.Count, loaded.Value!.Select(p => p.Id));

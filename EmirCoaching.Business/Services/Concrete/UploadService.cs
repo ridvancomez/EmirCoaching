@@ -1,4 +1,4 @@
-using EmirCoaching.Business.Common;
+﻿using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
 using Microsoft.AspNetCore.Http;
@@ -14,16 +14,14 @@ public class UploadService(
 {
     public async Task<Result<UploadedFileResponse>> UploadImageAsync(IFormFile file, string? folder)
     {
-        string path;
-        try
+        var saved = await fileStorage.SaveImageAsync(file, string.IsNullOrWhiteSpace(folder) ? null : folder.Trim());
+        if (!saved.IsSuccess)
         {
-            path = await fileStorage.SaveImageAsync(file, string.IsNullOrWhiteSpace(folder) ? null : folder.Trim());
+            logger.LogWarning("Görsel yükleme reddedildi: {Reason}", string.Join(" ", saved.Errors));
+            return Result<UploadedFileResponse>.Failure(saved);
         }
-        catch (ArgumentException ex) // dosya kurallarına uymayan yükleme (boyut, tür, içerik imzası)
-        {
-            logger.LogWarning("Görsel yükleme reddedildi: {Reason}", ex.Message);
-            return Result<UploadedFileResponse>.Invalid(ex.Message);
-        }
+
+        var path = saved.Value!;
 
         logger.LogInformation("Görsel yüklendi: {Path}", path);
         return Result<UploadedFileResponse>.Success(new UploadedFileResponse

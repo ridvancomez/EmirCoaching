@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -136,8 +136,9 @@ public class AuthServiceTests
         // Act — şifre doğru olsa bile
         var result = await _service.LoginAsync(Login(), Info);
 
-        // Assert
+        // Assert — kilit mesajı ayrı olsaydı hesabın var olduğu anlaşılırdı
         result.ErrorType.Should().Be(ResultErrorType.Unauthorized);
+        result.Errors.Should().Equal("E-posta veya şifre hatalı.");
         _userManager.Verify(m => m.CheckPasswordAsync(It.IsAny<AppUser>(), It.IsAny<string>()), Times.Never);
         _loginAttempts.Verify(r => r.AddAsync(It.Is<LoginAttempt>(a => a.Result == LoginAttemptResult.Kilitli)), Times.Once);
     }
@@ -186,8 +187,8 @@ public class AuthServiceTests
     [Fact]
     public async Task RefreshAsync_WithRevokedToken_RevokesAllUserSessions()
     {
-        // Arrange — iptal edilmiş token tekrar geldi (çalınmış olabilir)
-        var reused = StoredToken(revokedAt: DateTime.UtcNow.AddMinutes(-5));
+        // Arrange — yenilenmiş token tolerans süresinden sonra tekrar geldi (çalınmış olabilir)
+        var reused = StoredToken(revokedAt: DateTime.UtcNow.AddMinutes(-5), reason: RefreshTokenRevokeReason.Yenilendi);
         var otherSession = StoredToken();
         _refreshTokens.Setup(r => r.GetByHashAsync("hash:eski-refresh")).ReturnsAsync(reused);
         _refreshTokens.Setup(r => r.GetActiveByUserIdAsync(1)).ReturnsAsync([otherSession]);
@@ -200,6 +201,40 @@ public class AuthServiceTests
         otherSession.RevokedAt.Should().NotBeNull();
         _refreshTokens.Verify(r => r.AddAsync(It.IsAny<RefreshToken>()), Times.Never);
         _uow.Verify(u => u.SaveChangesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_WithJustRotatedToken_IssuesNewTokensWithoutRevokingOthers()
+    {
+        // Arrange — iki sekme aynı cookie'yle aynı anda yeniledi; diğeri birkaç saniye önce döndürdü
+        var rotated = StoredToken(revokedAt: DateTime.UtcNow.AddSeconds(-3), reason: RefreshTokenRevokeReason.Yenilendi);
+        _refreshTokens.Setup(r => r.GetByHashAsync("hash:eski-refresh")).ReturnsAsync(rotated);
+
+        // Act
+        var result = await _service.RefreshAsync("eski-refresh", Info);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        _refreshTokens.Verify(r => r.GetActiveByUserIdAsync(It.IsAny<int>()), Times.Never);
+        _refreshTokens.Verify(r => r.AddAsync(It.IsAny<RefreshToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(RefreshTokenRevokeReason.SifreDegisti)]
+    [InlineData(RefreshTokenRevokeReason.Cikis)]
+    public async Task RefreshAsync_WithTokenClosedByPasswordChangeOrLogout_RejectsWithoutRevokingOthers(RefreshTokenRevokeReason reason)
+    {
+        // Arrange — şifre değişikliğinden sonra eski cihazdaki panel yenilemeye çalışıyor
+        var closed = StoredToken(revokedAt: DateTime.UtcNow.AddMinutes(-5), reason: reason);
+        _refreshTokens.Setup(r => r.GetByHashAsync("hash:eski-refresh")).ReturnsAsync(closed);
+
+        // Act
+        var result = await _service.RefreshAsync("eski-refresh", Info);
+
+        // Assert — yeni oturum (şifreyi değiştiren cihaz) açık kalır
+        result.ErrorType.Should().Be(ResultErrorType.Unauthorized);
+        _refreshTokens.Verify(r => r.GetActiveByUserIdAsync(It.IsAny<int>()), Times.Never);
+        _uow.Verify(u => u.SaveChangesAsync(), Times.Never);
     }
 
     [Fact]
@@ -390,11 +425,13 @@ public class AuthServiceTests
         _userManager.Verify(m => m.ChangePasswordAsync(It.IsAny<AppUser>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
     }
 
-    private RefreshToken StoredToken(DateTime? expiresAt = null, DateTime? revokedAt = null) => new()
+    private RefreshToken StoredToken(DateTime? expiresAt = null, DateTime? revokedAt = null,
+        RefreshTokenRevokeReason? reason = null) => new()
     {
         TokenHash = "hash:eski-refresh",
         ExpiresAt = expiresAt ?? DateTime.UtcNow.AddDays(3),
         RevokedAt = revokedAt,
+        RevokeReason = reason,
         UserId = _user.Id,
         User = _user
     };

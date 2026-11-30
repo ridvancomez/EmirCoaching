@@ -1,4 +1,4 @@
-using EmirCoaching.Entities.Entities;
+﻿using EmirCoaching.Entities.Entities;
 
 namespace EmirCoaching.DataAccess.Repositories.Abstract;
 
@@ -29,4 +29,8 @@ public interface IBlogPostRepository : ISlugRepository<BlogPost>
 
     // Kategori silinmeden önce: taslaklar dahil (silinmemiş) yazı var mı
     Task<bool> AnyInCategoryAsync(int categoryId);
+
+    // Paket silinirken: onu öneren yazılarda öneri boşaltılır (takip edilen kayıtlar; kaydetmek çağırana ait).
+    // Paket soft delete olduğu için veritabanının SET NULL'u çalışmaz.
+    Task ClearRecommendedPackageAsync(IReadOnlyCollection<int> packageIds);
 }

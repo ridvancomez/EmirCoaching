@@ -1,4 +1,4 @@
-using EmirCoaching.DataAccess.Context;
+﻿using EmirCoaching.DataAccess.Context;
 using EmirCoaching.DataAccess.Extensions;
 using EmirCoaching.DataAccess.Repositories.Abstract;
 using EmirCoaching.Entities.Entities;
@@ -19,8 +19,29 @@ public class BlogPostRepository(AppDbContext context) : SlugRepository<BlogPost>
             .OrderByDescending(x => x.PublishedAt)
             .ToPagedListAsync(page, size);
 
-    public async Task<BlogPost?> GetBySlugAsync(string slug) =>
-        await WithDetails(Published).FirstOrDefaultAsync(x => x.Slug == slug);
+    public async Task<BlogPost?> GetBySlugAsync(string slug)
+    {
+        var post = await WithDetails(Published).FirstOrDefaultAsync(x => x.Slug == slug);
+
+        // Site yalnızca satıştaki (aktif) paketi önerir; pasif paketin detayı da sitede 404'tür
+        if (post?.RecommendedPackage is { IsActive: false })
+        {
+            post.RecommendedPackage = null;
+            post.RecommendedPackageId = null;
+        }
+
+        return post;
+    }
+
+    public async Task ClearRecommendedPackageAsync(IReadOnlyCollection<int> packageIds)
+    {
+        var posts = await Set
+            .Where(x => x.RecommendedPackageId != null && packageIds.Contains(x.RecommendedPackageId.Value))
+            .ToListAsync();
+
+        foreach (var post in posts)
+            post.RecommendedPackageId = null;
+    }
 
     public Task<PagedList<BlogPost>> GetPagedAsync(int? categoryId, bool? isPublished, int page, int size) =>
         Set.AsNoTracking()

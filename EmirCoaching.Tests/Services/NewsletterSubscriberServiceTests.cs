@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -122,10 +122,24 @@ public class NewsletterSubscriberServiceTests
     }
 
     [Fact]
+    public async Task SubscribeAsync_WithoutCommercialMessageConsent_ReturnsValidationErrorAndDoesNotSave()
+    {
+        // Arrange
+        var request = Request() with { Consents = new() { [ConsentType.Gizlilik] = true, [ConsentType.TicariIleti] = false } };
+
+        // Act
+        var result = await _service.SubscribeAsync(request, Info);
+
+        // Assert
+        result.Errors.Should().ContainSingle().Which.Should().Be("Ticari elektronik ileti onayı zorunludur.");
+        _uow.Verify(u => u.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
     public async Task SubscribeAsync_WithUndefinedConsentType_ReturnsValidationError()
     {
         // Arrange — JSON'dan sayı olarak tanımsız bir onay türü gelmiş
-        var request = Request() with { Consents = new() { [ConsentType.Gizlilik] = true, [(ConsentType)99] = true } };
+        var request = Request() with { Consents = new() { [ConsentType.Gizlilik] = true, [ConsentType.TicariIleti] = true, [(ConsentType)99] = true } };
 
         // Act
         var result = await _service.SubscribeAsync(request, Info);

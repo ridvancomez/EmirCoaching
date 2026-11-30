@@ -1,4 +1,4 @@
-using AutoMapper;
+﻿using AutoMapper;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Mapping;
@@ -29,6 +29,9 @@ public class NewsletterSubscriberService(
         var errors = await EmailValidator.GetErrorsAsync(email);
         if (!consents.TryGetValue(ConsentType.Gizlilik, out var privacyAccepted) || !privacyAccepted)
             errors.Add("Gizlilik Politikası onayı zorunludur.");
+        // Bülten ticari elektronik iletidir: onay olmadan aktif abone oluşmaz
+        if (!consents.TryGetValue(ConsentType.TicariIleti, out var commercialAccepted) || !commercialAccepted)
+            errors.Add("Ticari elektronik ileti onayı zorunludur.");
         if (consents.Keys.Any(type => !Enum.IsDefined(type)))
             errors.Add("Geçersiz onay türü.");
         if (errors.Count > 0)

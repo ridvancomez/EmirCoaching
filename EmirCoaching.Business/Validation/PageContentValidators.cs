@@ -1,4 +1,4 @@
-using EmirCoaching.Business.Dtos;
+﻿using EmirCoaching.Business.Dtos;
 using FluentValidation;
 
 namespace EmirCoaching.Business.Validation;
@@ -13,6 +13,6 @@ public class UpdatePageContentRequestValidator : AbstractValidator<UpdatePageCon
             .WithMessage("Vurgulanacak metin başlığın içinde geçmeli.");
         RuleFor(x => x.Description).MaximumLength(500);
         RuleFor(x => x.BackgroundImagePath).SitePath();
-        RuleFor(x => x.ButtonUrl).MaximumLength(300);
+        RuleFor(x => x.ButtonUrl).SiteLink();
     }
 }

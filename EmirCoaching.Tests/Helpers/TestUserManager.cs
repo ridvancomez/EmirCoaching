@@ -1,4 +1,4 @@
-using EmirCoaching.Entities.Identity;
+﻿using EmirCoaching.Entities.Identity;
 using Microsoft.AspNetCore.Identity;
 using Moq;
 
@@ -8,6 +8,11 @@ namespace EmirCoaching.Tests.Helpers;
 // Metotları virtual olduğu için Setup ile ezilebilir; ezilmeyenler varsayılan (null/false) döner.
 public static class TestUserManager
 {
-    public static Mock<UserManager<AppUser>> Create() =>
-        new(Mock.Of<IUserStore<AppUser>>(), null!, null!, null!, null!, null!, null!, null!, null!);
+    // Gerçek PasswordHasher: AuthService bulunamayan kullanıcıda da şifre özeti hesaplar (zamanlama farkı olmasın)
+    public static Mock<UserManager<AppUser>> Create()
+    {
+        var mock = new Mock<UserManager<AppUser>>(Mock.Of<IUserStore<AppUser>>(), null!, null!, null!, null!, null!, null!, null!, null!);
+        mock.Object.PasswordHasher = new PasswordHasher<AppUser>();
+        return mock;
+    }
 }

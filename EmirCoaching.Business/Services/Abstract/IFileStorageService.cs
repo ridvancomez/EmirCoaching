@@ -1,3 +1,4 @@
+﻿using EmirCoaching.Business.Common;
 using Microsoft.AspNetCore.Http;
 
 namespace EmirCoaching.Business.Services.Abstract;
@@ -6,7 +7,8 @@ namespace EmirCoaching.Business.Services.Abstract;
 // Geçersiz dosyada ArgumentException fırlatır.
 public interface IFileStorageService
 {
-    Task<string> SaveImageAsync(IFormFile file, string? folder);
+    // Kurallara uymayan dosya (boyut, tür, içerik imzası, klasör) Result.Invalid döner; başarıda kaydedilen yol
+    Task<Result<string>> SaveImageAsync(IFormFile file, string? folder);
     Task DeleteAsync(string filePath);
 
     // Son değişikliği verilen tarihten eski tüm yüklemeler (/uploads/...); günlük temizlik için

@@ -1,4 +1,5 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
+using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Services.Abstract;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -25,7 +26,7 @@ public partial class FileStorageService(IWebHostEnvironment environment) : IFile
 
     private string WebRoot => environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot");
 
-    public Task<string> SaveImageAsync(IFormFile file, string? folder) =>
+    public Task<Result<string>> SaveImageAsync(IFormFile file, string? folder) =>
         SaveAsync(file, folder ?? "images", MaxImageBytes, extension =>
             ImageSignatures.TryGetValue(extension, out var signature) ? signature : null);
 
@@ -47,18 +48,18 @@ public partial class FileStorageService(IWebHostEnvironment environment) : IFile
         return Task.CompletedTask;
     }
 
-    private async Task<string> SaveAsync(IFormFile file, string folder, long maxBytes, Func<string, byte[]?> signatureFor)
+    private async Task<Result<string>> SaveAsync(IFormFile file, string folder, long maxBytes, Func<string, byte[]?> signatureFor)
     {
         if (file is null || file.Length == 0)
-            throw new ArgumentException("Dosya boş.");
+            return Result<string>.Invalid("Dosya boş.");
         if (file.Length > maxBytes)
-            throw new ArgumentException($"Dosya en fazla {maxBytes / 1024 / 1024} MB olabilir.");
+            return Result<string>.Invalid($"Dosya en fazla {maxBytes / 1024 / 1024} MB olabilir.");
         if (!FolderPattern().IsMatch(folder))
-            throw new ArgumentException("Geçersiz klasör adı.");
+            return Result<string>.Invalid("Geçersiz klasör adı.");
 
         var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-        var signature = signatureFor(extension)
-            ?? throw new ArgumentException($"Desteklenmeyen dosya türü: {extension}");
+        if (signatureFor(extension) is not { } signature)
+            return Result<string>.Invalid($"Desteklenmeyen dosya türü: {extension}");
 
         var header = new byte[12];
         int read;
@@ -68,7 +69,7 @@ public partial class FileStorageService(IWebHostEnvironment environment) : IFile
         var validSignature = read >= signature.Length && header.AsSpan(0, signature.Length).SequenceEqual(signature)
             && (extension != ".webp" || (read >= 12 && header.AsSpan(8, 4).SequenceEqual("WEBP"u8)));
         if (!validSignature)
-            throw new ArgumentException("Dosya içeriği uzantısıyla uyuşmuyor.");
+            return Result<string>.Invalid("Dosya içeriği uzantısıyla uyuşmuyor.");
 
         var directory = Path.Combine(WebRoot, UploadsFolder, folder);
         Directory.CreateDirectory(directory);
@@ -77,7 +78,7 @@ public partial class FileStorageService(IWebHostEnvironment environment) : IFile
         await using (var output = new FileStream(Path.Combine(directory, fileName), FileMode.CreateNew))
             await file.CopyToAsync(output);
 
-        return $"/{UploadsFolder}/{folder}/{fileName}";
+        return Result<string>.Success($"/{UploadsFolder}/{folder}/{fileName}");
     }
 
     public Task<IReadOnlyList<string>> ListAsync(DateTime modifiedBefore)

@@ -95,3 +95,15 @@ public enum LoginAttemptResult
     HataliSifre = 2,
     Kilitli = 3
 }
+
+/// <summary>
+/// Refresh token'ın neden iptal edildiği. Yalnızca yenilenmiş (Yenilendi) bir token'ın tekrar gelmesi çalınma
+/// şüphesidir; çıkış veya şifre değişikliğiyle iptal edilen token tekrar gelirse yalnızca reddedilir.
+/// </summary>
+public enum RefreshTokenRevokeReason
+{
+    Yenilendi = 1,
+    Cikis = 2,
+    SifreDegisti = 3,
+    TekrarKullanim = 4
+}

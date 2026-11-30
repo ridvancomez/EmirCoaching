@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -60,7 +60,7 @@ public class DietFormSubmissionServiceTests
     public async Task SubmitAsync_WithHealthDataConsent_RecordsBothConsents()
     {
         // Act
-        await _service.SubmitAsync(ValidRequest() with { HealthDataConsent = true }, Info);
+        await _service.SubmitAsync(ValidRequest(), Info);
 
         // Assert
         _consents.Verify(c => c.RecordAsync(It.Is<ConsentRecord>(r => r.ConsentType == ConsentType.Gizlilik && r.IsGranted)), Times.Once);
@@ -68,14 +68,15 @@ public class DietFormSubmissionServiceTests
     }
 
     [Fact]
-    public async Task SubmitAsync_WithoutHealthDataConsent_RecordsOnlyPrivacyConsent()
+    public async Task SubmitAsync_WithoutHealthDataConsent_ReturnsValidationErrorAndDoesNotSave()
     {
-        // Act
-        await _service.SubmitAsync(ValidRequest(), Info);
+        // Act — site kutuyu zorunlu tutar ama API'ye doğrudan gelen istek de reddedilmeli
+        var result = await _service.SubmitAsync(ValidRequest() with { HealthDataConsent = false }, Info);
 
         // Assert
-        _consents.Verify(c => c.RecordAsync(It.IsAny<ConsentRecord>()), Times.Once);
-        _consents.Verify(c => c.RecordAsync(It.Is<ConsentRecord>(r => r.ConsentType == ConsentType.Gizlilik)), Times.Once);
+        result.Errors.Should().ContainSingle().Which.Should().Be("Sağlık verilerinin işlenmesi için açık rıza zorunludur.");
+        _submissions.Verify(r => r.AddAsync(It.IsAny<DietFormSubmission>()), Times.Never);
+        _uow.Verify(u => u.SaveChangesAsync(), Times.Never);
     }
 
     [Fact]
@@ -296,6 +297,7 @@ public class DietFormSubmissionServiceTests
         HeightCm = 165,
         CurrentWeight = 70,
         TargetWeight = 60,
-        PrivacyAccepted = true
+        PrivacyAccepted = true,
+        HealthDataConsent = true
     };
 }

@@ -458,6 +458,6 @@ public static partial class SeedData
         await context.BlogPosts.Where(p => p.AuthorId == null)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.AuthorId, admin.Id));
 
-        logger.LogInformation("Admin kullanıcısı oluşturuldu: {Email}", email);
+        logger.LogInformation("Admin kullanıcısı {Id} oluşturuldu", admin.Id);
     }
 }

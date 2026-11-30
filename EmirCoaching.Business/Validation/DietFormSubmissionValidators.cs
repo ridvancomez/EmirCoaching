@@ -1,4 +1,4 @@
-using EmirCoaching.Business.Dtos;
+﻿using EmirCoaching.Business.Dtos;
 using FluentValidation;
 
 namespace EmirCoaching.Business.Validation;
@@ -18,6 +18,8 @@ public class CreateDietFormSubmissionRequestValidator : AbstractValidator<Create
         RuleFor(x => x.CurrentWeight).InclusiveBetween(30, 300);
         RuleFor(x => x.TargetWeight).InclusiveBetween(30, 300);
         RuleFor(x => x.PrivacyAccepted).Equal(true).WithMessage("Gizlilik Politikası onayı zorunludur.");
+        // Yaş, boy, kilo sağlık verisidir (KVKK özel nitelikli): açık rıza olmadan kaydedilmez
+        RuleFor(x => x.HealthDataConsent).Equal(true).WithMessage("Sağlık verilerinin işlenmesi için açık rıza zorunludur.");
     }
 }
 

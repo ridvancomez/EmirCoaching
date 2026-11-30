@@ -1,4 +1,4 @@
-using FluentValidation;
+﻿using FluentValidation;
 
 namespace EmirCoaching.Business.Validation;
 
@@ -6,7 +6,8 @@ namespace EmirCoaching.Business.Validation;
 public static class ValidationRules
 {
     private const string SlugPattern = "^[a-z0-9]+(?:-[a-z0-9]+)*$";
-    private const string PhonePattern = @"^\+?[0-9 ()-]{10,20}$";
+    // Toplam 10–20 karakter (kolon 20), 10–15 rakam (E.164); yalnızca boşluk/tire/parantezden oluşan değer geçmez
+    private const string PhonePattern = @"^(?=.{10,20}$)(?=(?:\D*\d){10,15}\D*$)\+?[0-9 ()-]+$";
 
     public static IRuleBuilderOptions<T, string> Slug<T>(this IRuleBuilder<T, string> rule) =>
         rule.NotEmpty().MaximumLength(120)
@@ -39,8 +40,19 @@ public static class ValidationRules
         rule.InclusiveBetween(0, 5).Must(r => r * 2 == decimal.Truncate(r * 2))
             .WithMessage("Puan 0 ile 5 arasında, yarım puanlık adımlarla olmalı.");
 
+    // Sitenin kendi yolu: "//baska.site" (protokolsüz adres) ve ters bölü başka sunucuya gidebileceği için reddedilir
     public static IRuleBuilderOptions<T, string?> SitePath<T>(this IRuleBuilder<T, string?> rule) =>
         rule.MaximumLength(300)
-            .Must(p => p is null || (p.StartsWith('/') && !p.Contains("..")))
+            .Must(p => p is null || IsSitePath(p))
             .WithMessage("Dosya yolu '/' ile başlamalı.");
+
+    // Buton/bağlantı: site içi yol veya https adresi ("javascript:" gibi şemalar geçmez)
+    public static IRuleBuilderOptions<T, string?> SiteLink<T>(this IRuleBuilder<T, string?> rule) =>
+        rule.MaximumLength(300)
+            .Must(p => p is null || IsSitePath(p)
+                || (Uri.TryCreate(p, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps))
+            .WithMessage("Bağlantı '/' ile başlayan bir site yolu veya https adresi olmalı.");
+
+    private static bool IsSitePath(string path) =>
+        path.StartsWith('/') && !path.StartsWith("//") && !path.Contains('\\') && !path.Contains("..");
 }

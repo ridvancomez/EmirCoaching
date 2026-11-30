@@ -358,7 +358,7 @@ Result<T>.Failure(digerResult);        // başarısız Result'ı aynı hata tür
 
 ## FluentValidation
 
-Her Request için validator; dosyalar entity başına (`Validation/{Entity}Validators.cs`). Ortak kurallar `ValidationRules` içinde (`Slug()`, `Phone()`, `HttpsUrl()`, `YouTubeUrl()`, `SitePath()`, `Rating()`).
+Her Request için validator; dosyalar entity başına (`Validation/{Entity}Validators.cs`). Ortak kurallar `ValidationRules` içinde (`Slug()`, `Phone()`, `HttpsUrl()`, `YouTubeUrl()`, `SitePath()`, `SiteLink()`, `Rating()`).
 
 **Kullanıcıya giden her mesaj Türkçedir** (alan adları dahil):
 - Hazır mesajlar `Validation/TurkishValidation.cs`'te (kütüphanenin kendi çevirisi hatalı olduğu için ezilir); alan başına tek mesaj (`CascadeMode.Stop`).
@@ -522,7 +522,7 @@ public class BlogCategoryService(IUnitOfWork unitOfWork, IMapper mapper,
 Yalnızca admin paneli giriş yapar. Kullanıcılar ASP.NET Identity (`UserManager<AppUser>`) ile yönetilir; ilk admin `SeedData.SeedAdminUserAsync` ile user-secrets'tan oluşur (`AdminUser:Email`, `AdminUser:Password`, `AdminUser:FullName`).
 
 - **Access token:** 15 dk, yanıt gövdesinde döner; istemci bellekte tutar ve `Authorization: Bearer ...` ile gönderir.
-- **Refresh token:** 7 gün, HttpOnly + Secure + SameSite=Strict cookie (`refresh_token`, path `/api/v1/auth`). DB'de yalnızca SHA-256 özeti (`RefreshTokens` tablosu). Her kullanımda iptal edilip yenisi verilir; iptal edilmiş bir token tekrar gelirse kullanıcının tüm oturumları kapatılır.
+- **Refresh token:** 7 gün, HttpOnly + Secure + SameSite=Strict cookie (`refresh_token`, path `/api/v1/auth`). DB'de yalnızca SHA-256 özeti (`RefreshTokens` tablosu). Her kullanımda iptal edilip yenisi verilir (`RevokeReason`). Yenilenmiş bir token 30 sn içinde tekrar gelirse (aynı anda yenileyen iki sekme) yeni token verilir, daha sonra gelirse çalınmış sayılır ve kullanıcının tüm oturumları kapatılır; çıkış veya şifre değişikliğiyle kapanan token yalnızca reddedilir.
 - **Ayarlar:** `appsettings.json` → `Jwt` (Issuer, Audience, süreler); `Jwt:SecretKey` yalnızca user-secrets / ortam değişkeni, en az 32 bayt — yoksa uygulama açılmaz.
 - **Koruma:** 5 hatalı şifrede Identity lockout; `/auth/login` IP başına dakikada 5 istek (`RateLimitPolicies.Login`). Hatalı e-posta ve şifre aynı mesajı alır.
 - **Yetki:** `[Authorize]` varsayılan politikası = giriş yapmış + `Admin` rolü. 401/403 de `ProblemDetails` formatında döner.

@@ -1,4 +1,4 @@
-using AutoMapper;
+﻿using AutoMapper;
 using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Dtos;
 using EmirCoaching.Business.Services.Abstract;
@@ -30,6 +30,13 @@ public class AuthService(
     private const string SessionExpired = "Oturumun süresi doldu. Lütfen tekrar giriş yapın.";
     private const int UserAgentMaxLength = 512;
 
+    // Aynı cookie'yle aynı anda yenileme yapan iki panel sekmesi çalınma sayılmasın diye tanınan süre
+    private static readonly TimeSpan RotationGracePeriod = TimeSpan.FromSeconds(30);
+
+    // Bulunamayan kullanıcıda da şifre özeti hesaplanır: yanıt süresi kullanıcının var olup olmadığını belli etmez
+    private static readonly AppUser TimingDummyUser = new() { UserName = "timing-dummy" };
+    private static string? _dummyPasswordHash;
+
     public async Task<Result<AuthTokens>> LoginAsync(LoginRequest request, RequestInfo requestInfo)
     {
         var errors = await loginValidator.GetErrorsAsync(request);
@@ -39,6 +46,7 @@ public class AuthService(
         var user = await userManager.FindByEmailAsync(request.Email.Trim());
         if (user is null)
         {
+            SimulatePasswordCheck(request.Password);
             await RecordAttemptAsync(LoginAttemptResult.KullaniciYok, null, requestInfo);
             logger.LogWarning("Giriş reddedildi: kullanıcı bulunamadı");
             return Result<AuthTokens>.Unauthorized(InvalidCredentials);
@@ -48,7 +56,8 @@ public class AuthService(
         {
             await RecordAttemptAsync(LoginAttemptResult.Kilitli, user.Id, requestInfo);
             logger.LogWarning("Giriş reddedildi: kullanıcı {Id} kilitli", user.Id);
-            return Result<AuthTokens>.Unauthorized("Çok fazla hatalı deneme yapıldı. Lütfen birkaç dakika sonra tekrar deneyin.");
+            // Kilit mesajı yalnızca var olan hesapta çıkacağı için ayrı mesaj verilmez
+            return Result<AuthTokens>.Unauthorized(InvalidCredentials);
         }
 
         if (!await userManager.CheckPasswordAsync(user, request.Password))
@@ -77,17 +86,31 @@ public class AuthService(
         if (stored is null || stored.ExpiresAt <= DateTime.UtcNow)
             return Result<AuthTokens>.Unauthorized(SessionExpired);
 
-        // İptal edilmiş token yeniden geldi: çalınmış olabilir, kullanıcının bütün oturumları kapatılır
-        if (stored.RevokedAt is not null)
+        if (stored.RevokedAt is { } revokedAt)
         {
-            await RevokeAllAsync(stored.UserId);
+            var rotated = stored.RevokeReason is null or RefreshTokenRevokeReason.Yenilendi;
+
+            // Çıkış / şifre değişikliğiyle kapanmış oturum: yalnızca reddedilir
+            if (!rotated)
+                return Result<AuthTokens>.Unauthorized(SessionExpired);
+
+            // Az önce yenilenmiş token (ör. iki sekme aynı anda yeniledi): yeni token verilir
+            if (DateTime.UtcNow - revokedAt <= RotationGracePeriod)
+            {
+                var concurrent = await IssueTokensAsync(stored.User, requestInfo);
+                await unitOfWork.SaveChangesAsync();
+                return Result<AuthTokens>.Success(concurrent);
+            }
+
+            // Yenilenmiş token süre geçtikten sonra yeniden geldi: çalınmış olabilir, bütün oturumlar kapatılır
+            await RevokeAllAsync(stored.UserId, RefreshTokenRevokeReason.TekrarKullanim);
             await unitOfWork.SaveChangesAsync();
 
-            logger.LogWarning("Kullanıcı {Id} için iptal edilmiş refresh token kullanıldı; tüm oturumlar kapatıldı", stored.UserId);
+            logger.LogWarning("Kullanıcı {Id} için yenilenmiş refresh token tekrar kullanıldı; tüm oturumlar kapatıldı", stored.UserId);
             return Result<AuthTokens>.Unauthorized(SessionExpired);
         }
 
-        stored.RevokedAt = DateTime.UtcNow;
+        Revoke(stored, RefreshTokenRevokeReason.Yenilendi);
         var tokens = await IssueTokensAsync(stored.User, requestInfo);
         await unitOfWork.SaveChangesAsync();
 
@@ -102,7 +125,7 @@ public class AuthService(
         var stored = await unitOfWork.RefreshTokens.GetByHashAsync(tokenService.HashRefreshToken(refreshToken));
         if (stored is { RevokedAt: null })
         {
-            stored.RevokedAt = DateTime.UtcNow;
+            Revoke(stored, RefreshTokenRevokeReason.Cikis);
             await unitOfWork.SaveChangesAsync();
 
             logger.LogInformation("Kullanıcı {Id} çıkış yaptı", stored.UserId);
@@ -163,7 +186,7 @@ public class AuthService(
         }
 
         // Başka cihazlarda açık oturumlar kapanır (access token'ları süresi dolana kadar, en fazla 15 dk geçerli kalır)
-        await RevokeAllAsync(user.Id);
+        await RevokeAllAsync(user.Id, RefreshTokenRevokeReason.SifreDegisti);
         var tokens = await IssueTokensAsync(user, requestInfo);
         await unitOfWork.SaveChangesAsync();
 
@@ -203,10 +226,21 @@ public class AuthService(
         await unitOfWork.SaveChangesAsync();
     }
 
-    private async Task RevokeAllAsync(int userId)
+    private async Task RevokeAllAsync(int userId, RefreshTokenRevokeReason reason)
     {
-        var now = DateTime.UtcNow;
         foreach (var token in await unitOfWork.RefreshTokens.GetActiveByUserIdAsync(userId))
-            token.RevokedAt = now;
+            Revoke(token, reason);
+    }
+
+    private static void Revoke(RefreshToken token, RefreshTokenRevokeReason reason)
+    {
+        token.RevokedAt = DateTime.UtcNow;
+        token.RevokeReason = reason;
+    }
+
+    private void SimulatePasswordCheck(string password)
+    {
+        _dummyPasswordHash ??= userManager.PasswordHasher.HashPassword(TimingDummyUser, "timing-dummy-password");
+        userManager.PasswordHasher.VerifyHashedPassword(TimingDummyUser, _dummyPasswordHash, password);
     }
 }

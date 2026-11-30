@@ -1,4 +1,5 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
+using EmirCoaching.Business.Common;
 using EmirCoaching.Business.Services.Concrete;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -44,7 +45,7 @@ public class FileStorageServiceTests : IDisposable
         var content = Path.GetExtension(fileName).ToLowerInvariant() switch { ".png" => Png, ".webp" => Webp, _ => Jpeg };
 
         // Act
-        var path = await _service.SaveImageAsync(File(fileName, content), "blog");
+        var path = (await _service.SaveImageAsync(File(fileName, content), "blog")).Value!;
 
         // Assert — kullanıcının dosya adı kullanılmaz
         path.Should().MatchRegex(@"^/uploads/blog/[0-9a-f]{32}\.(jpg|jpeg|png|webp)$");
@@ -55,7 +56,7 @@ public class FileStorageServiceTests : IDisposable
     public async Task SaveImageAsync_WithoutFolder_UsesImagesFolder()
     {
         // Act
-        var path = await _service.SaveImageAsync(File("a.jpg", Jpeg), null);
+        var path = (await _service.SaveImageAsync(File("a.jpg", Jpeg), null)).Value!;
 
         // Assert
         path.Should().StartWith("/uploads/images/");
@@ -65,7 +66,7 @@ public class FileStorageServiceTests : IDisposable
     [InlineData("zararli.jpg", "Png")]      // uzantı jpg, içerik png
     [InlineData("zararli.png", "Pdf")]
     [InlineData("zararli.webp", "Riff")]    // RIFF ama WEBP değil (ör. .wav)
-    public async Task SaveImageAsync_WithContentNotMatchingExtension_Throws(string fileName, string contentKind)
+    public async Task SaveImageAsync_WithContentNotMatchingExtension_ReturnsValidationError(string fileName, string contentKind)
     {
         // Arrange
         byte[] content = contentKind switch
@@ -76,47 +77,51 @@ public class FileStorageServiceTests : IDisposable
         };
 
         // Act
-        var act = () => _service.SaveImageAsync(File(fileName, content), "blog");
+        var result = await _service.SaveImageAsync(File(fileName, content), "blog");
 
         // Assert
-        await act.Should().ThrowAsync<ArgumentException>().WithMessage("Dosya içeriği uzantısıyla uyuşmuyor.");
+        result.ErrorType.Should().Be(ResultErrorType.Validation);
+        result.Errors.Should().ContainSingle().Which.Should().Match("Dosya içeriği uzantısıyla uyuşmuyor.");
     }
 
     [Theory]
     [InlineData("script.svg")]   // SVG içinde script olabilir
     [InlineData("foto.gif")]
     [InlineData("foto")]
-    public async Task SaveImageAsync_WithUnsupportedExtension_Throws(string fileName)
+    public async Task SaveImageAsync_WithUnsupportedExtension_ReturnsValidationError(string fileName)
     {
         // Act
-        var act = () => _service.SaveImageAsync(File(fileName, Jpeg), "blog");
+        var result = await _service.SaveImageAsync(File(fileName, Jpeg), "blog");
 
         // Assert
-        await act.Should().ThrowAsync<ArgumentException>().WithMessage("Desteklenmeyen dosya türü*");
+        result.ErrorType.Should().Be(ResultErrorType.Validation);
+        result.Errors.Should().ContainSingle().Which.Should().Match("Desteklenmeyen dosya türü*");
     }
 
     [Fact]
-    public async Task SaveImageAsync_LargerThan5Mb_Throws()
+    public async Task SaveImageAsync_LargerThan5Mb_ReturnsValidationError()
     {
         // Arrange
         var content = new byte[5 * 1024 * 1024 + 1];
         Jpeg.CopyTo(content, 0);
 
         // Act
-        var act = () => _service.SaveImageAsync(File("buyuk.jpg", content), "blog");
+        var result = await _service.SaveImageAsync(File("buyuk.jpg", content), "blog");
 
         // Assert
-        await act.Should().ThrowAsync<ArgumentException>().WithMessage("Dosya en fazla 5 MB olabilir.");
+        result.ErrorType.Should().Be(ResultErrorType.Validation);
+        result.Errors.Should().ContainSingle().Which.Should().Match("Dosya en fazla 5 MB olabilir.");
     }
 
     [Fact]
-    public async Task SaveImageAsync_WithEmptyFile_Throws()
+    public async Task SaveImageAsync_WithEmptyFile_ReturnsValidationError()
     {
         // Act
-        var act = () => _service.SaveImageAsync(File("bos.jpg", []), "blog");
+        var result = await _service.SaveImageAsync(File("bos.jpg", []), "blog");
 
         // Assert
-        await act.Should().ThrowAsync<ArgumentException>().WithMessage("Dosya boş.");
+        result.ErrorType.Should().Be(ResultErrorType.Validation);
+        result.Errors.Should().ContainSingle().Which.Should().Match("Dosya boş.");
     }
 
     [Theory]
@@ -124,13 +129,14 @@ public class FileStorageServiceTests : IDisposable
     [InlineData("Blog")]
     [InlineData("blog/alt")]
     [InlineData("")]
-    public async Task SaveImageAsync_WithInvalidFolder_Throws(string folder)
+    public async Task SaveImageAsync_WithInvalidFolder_ReturnsValidationError(string folder)
     {
         // Act
-        var act = () => _service.SaveImageAsync(File("a.jpg", Jpeg), folder);
+        var result = await _service.SaveImageAsync(File("a.jpg", Jpeg), folder);
 
         // Assert
-        await act.Should().ThrowAsync<ArgumentException>().WithMessage("Geçersiz klasör adı.");
+        result.ErrorType.Should().Be(ResultErrorType.Validation);
+        result.Errors.Should().ContainSingle().Which.Should().Match("Geçersiz klasör adı.");
     }
 
     // ---- DeleteAsync ----
@@ -139,7 +145,7 @@ public class FileStorageServiceTests : IDisposable
     public async Task DeleteAsync_WithUploadedFile_DeletesIt()
     {
         // Arrange
-        var path = await _service.SaveImageAsync(File("a.jpg", Jpeg), "blog");
+        var path = (await _service.SaveImageAsync(File("a.jpg", Jpeg), "blog")).Value!;
 
         // Act
         await _service.DeleteAsync(path);
@@ -183,8 +189,8 @@ public class FileStorageServiceTests : IDisposable
     public async Task ListAsync_ReturnsOnlyFilesOlderThanGivenDate()
     {
         // Arrange
-        var oldPath = await _service.SaveImageAsync(File("eski.jpg", Jpeg), "blog");
-        var newPath = await _service.SaveImageAsync(File("yeni.jpg", Jpeg), "blog");
+        var oldPath = (await _service.SaveImageAsync(File("eski.jpg", Jpeg), "blog")).Value!;
+        var newPath = (await _service.SaveImageAsync(File("yeni.jpg", Jpeg), "blog")).Value!;
         System.IO.File.SetLastWriteTimeUtc(FullPath(oldPath), DateTime.UtcNow.AddDays(-2));
 
         // Act
