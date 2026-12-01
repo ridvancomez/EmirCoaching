@@ -14,6 +14,7 @@ public class DietFormSubmissionService(
     IUnitOfWork unitOfWork,
     DtoMapper mapper,
     IConsentRecordService consentRecordService,
+    IAdminNotificationService notificationService,
     IValidator<CreateDietFormSubmissionRequest> validator,
     IValidator<UpdateDietFormSubmissionClientFormRequest> clientFormValidator,
     ILogger<DietFormSubmissionService> logger) : IDietFormSubmissionService
@@ -54,6 +55,7 @@ public class DietFormSubmissionService(
 
         // Sağlık verisi içerdiği için loga kişisel bilgi yazılmaz, yalnızca kayıt numarası
         logger.LogInformation("Diyet formu {Id} alındı", submission.Id);
+        notificationService.DietFormSubmitted(submission, package); // kayıt kesinleştikten sonra; mail arka planda gider
         return Result.Success();
     }
 

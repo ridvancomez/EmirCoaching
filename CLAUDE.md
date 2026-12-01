@@ -563,6 +563,14 @@ Controller'da kullanıcı kimliği: `CurrentUserId` (`ApiControllerBase`, token'
 - 90 günden eski giriş geçmişi
 - Süresi 30 günden önce dolmuş refresh token'lar (iptal edilenler süresi dolana kadar tutulur ki tekrar kullanım yakalansın)
 
+### Mail bildirimleri (Brevo)
+
+Yeni diyet başvurusu kaydedilince koça mail gider: `DietFormSubmissionService` → `IAdminNotificationService` → `IEmailQueue` (bellekte sıra) → `API/BackgroundJobs/EmailWorker` → `IEmailSender` (`BrevoEmailSender`, `POST https://api.brevo.com/v3/smtp/email`).
+- Form isteği maili beklemez; Brevo hatası formu bozmaz. Worker 2 kez yeniden dener (10 sn, 1 dk), olmazsa Error loglar ve maili atlar (başvuru panelde zaten var)
+- **Mailde kişisel/sağlık verisi yok** (sağlayıcı yurt dışında, KVKK): yalnızca başvuru no, paket, tarih ve panel linki
+- Ayarlar: `Brevo:ApiKey` (yalnızca user-secrets / ortam değişkeni), `Brevo:SenderEmail` (Brevo'da doğrulanmış gönderen), `Brevo:SenderName`; `Notifications:DietFormRecipient` (varsayılan info@emircoaching.com), `Notifications:AdminPanelUrl` (maildeki panel linki)
+- ApiKey/SenderEmail veya alıcı boşsa mail gönderilmez, Warning loglanır; geliştirmede anahtarsız çalışılabilir
+
 ---
 
 ## Unit Testing

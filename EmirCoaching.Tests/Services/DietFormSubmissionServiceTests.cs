@@ -23,6 +23,7 @@ public class DietFormSubmissionServiceTests
     private readonly Mock<IDietFormSubmissionRepository> _submissions = new();
     private readonly Mock<IPackageRepository> _packages = new();
     private readonly Mock<IConsentRecordService> _consents = new();
+    private readonly Mock<IAdminNotificationService> _notifications = new();
     private readonly DietFormSubmissionService _service;
 
     public DietFormSubmissionServiceTests()
@@ -30,7 +31,7 @@ public class DietFormSubmissionServiceTests
         _uow.Setup(u => u.DietFormSubmissions).Returns(_submissions.Object);
         _uow.Setup(u => u.Packages).Returns(_packages.Object);
         _packages.Setup(r => r.GetByIdAsync(ActivePackageId)).ReturnsAsync(new Package { Id = ActivePackageId, IsActive = true });
-        _service = new DietFormSubmissionService(_uow.Object, TestMapper.Create(), _consents.Object,
+        _service = new DietFormSubmissionService(_uow.Object, TestMapper.Create(), _consents.Object, _notifications.Object,
             new CreateDietFormSubmissionRequestValidator(), new UpdateDietFormSubmissionClientFormRequestValidator(),
             NullLogger<DietFormSubmissionService>.Instance);
     }
@@ -54,6 +55,37 @@ public class DietFormSubmissionServiceTests
         added.Email.Should().Be("ayse@example.com");
         added.PhoneNumber.Should().Be("05551112233");
         _uow.Verify(u => u.SaveChangesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task SubmitAsync_WithValidRequest_NotifiesCoachAfterSaving()
+    {
+        // Arrange — bildirim kayıttan sonra gitmeli ki mailde başvuru numarası olsun
+        var saved = false;
+        _uow.Setup(u => u.SaveChangesAsync()).Callback(() => saved = true).ReturnsAsync(1);
+        _notifications.Setup(n => n.DietFormSubmitted(It.IsAny<DietFormSubmission>(), It.IsAny<Package>()))
+            .Callback(() => saved.Should().BeTrue());
+
+        // Act
+        await _service.SubmitAsync(ValidRequest(), Info);
+
+        // Assert
+        _notifications.Verify(n => n.DietFormSubmitted(
+            It.Is<DietFormSubmission>(s => s.PackageId == ActivePackageId),
+            It.Is<Package>(p => p.Id == ActivePackageId)), Times.Once);
+    }
+
+    [Fact]
+    public async Task SubmitAsync_WithPendingSubmission_DoesNotNotify()
+    {
+        // Arrange
+        _submissions.Setup(r => r.HasPendingAsync(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(true);
+
+        // Act
+        await _service.SubmitAsync(ValidRequest(), Info);
+
+        // Assert
+        _notifications.Verify(n => n.DietFormSubmitted(It.IsAny<DietFormSubmission>(), It.IsAny<Package>()), Times.Never);
     }
 
     [Fact]
