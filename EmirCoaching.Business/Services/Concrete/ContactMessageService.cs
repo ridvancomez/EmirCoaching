@@ -14,13 +14,15 @@ public class ContactMessageService(
     IUnitOfWork unitOfWork,
     DtoMapper mapper,
     IConsentRecordService consentRecordService,
+    IAdminNotificationService notificationService,
     IValidator<CreateContactMessageRequest> validator,
     ILogger<ContactMessageService> logger) : IContactMessageService
 {
     public async Task<Result> SubmitAsync(CreateContactMessageRequest request, RequestInfo requestInfo)
     {
         var errors = await validator.GetErrorsAsync(request);
-        if (request.PackageId is { } packageId && await unitOfWork.Packages.GetByIdAsync(packageId) is null)
+        var package = request.PackageId is { } packageId ? await unitOfWork.Packages.GetByIdAsync(packageId) : null;
+        if (request.PackageId is not null && package is null)
             errors.Add("Seçilen paket bulunamadı.");
         if (errors.Count > 0)
             return Result.Invalid(errors);
@@ -42,6 +44,7 @@ public class ContactMessageService(
         await unitOfWork.SaveChangesAsync();
 
         logger.LogInformation("İletişim mesajı {Id} alındı", message.Id);
+        notificationService.ContactMessageReceived(message, package); // kayıt kesinleştikten sonra; mail arka planda gider
         return Result.Success();
     }
 

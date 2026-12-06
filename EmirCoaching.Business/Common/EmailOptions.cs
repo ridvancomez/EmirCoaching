@@ -20,8 +20,8 @@ public class NotificationOptions
 {
     public const string SectionName = "Notifications";
 
-    // Yeni diyet başvurusu bildiriminin alıcısı; boşsa bildirim gönderilmez
-    public string DietFormRecipient { get; set; } = string.Empty;
+    // Yeni diyet başvurusu ve iletişim mesajı bildirimlerinin alıcısı; boşsa bildirim gönderilmez
+    public string Recipient { get; set; } = string.Empty;
 
     // Admin panelinin adresi (ör. https://admin.emircoaching.com); boşsa mailde panel linki olmaz
     public string AdminPanelUrl { get; set; } = string.Empty;

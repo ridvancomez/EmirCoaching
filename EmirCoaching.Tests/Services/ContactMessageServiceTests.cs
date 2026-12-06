@@ -22,14 +22,41 @@ public class ContactMessageServiceTests
     private readonly Mock<IContactMessageRepository> _messages = new();
     private readonly Mock<IPackageRepository> _packages = new();
     private readonly Mock<IConsentRecordService> _consents = new();
+    private readonly Mock<IAdminNotificationService> _notifications = new();
     private readonly ContactMessageService _service;
 
     public ContactMessageServiceTests()
     {
         _uow.Setup(u => u.ContactMessages).Returns(_messages.Object);
         _uow.Setup(u => u.Packages).Returns(_packages.Object);
-        _service = new ContactMessageService(_uow.Object, TestMapper.Create(), _consents.Object,
+        _service = new ContactMessageService(_uow.Object, TestMapper.Create(), _consents.Object, _notifications.Object,
             new CreateContactMessageRequestValidator(), NullLogger<ContactMessageService>.Instance);
+    }
+
+    [Fact]
+    public async Task SubmitAsync_WithValidRequest_NotifiesCoachAfterSaving()
+    {
+        // Arrange — bildirim kayıttan sonra gitmeli ki mailde mesaj numarası olsun
+        var saved = false;
+        _uow.Setup(u => u.SaveChangesAsync()).Callback(() => saved = true).ReturnsAsync(1);
+        _notifications.Setup(n => n.ContactMessageReceived(It.IsAny<ContactMessage>(), It.IsAny<Package?>()))
+            .Callback(() => saved.Should().BeTrue());
+
+        // Act
+        await _service.SubmitAsync(ValidRequest(), Info);
+
+        // Assert
+        _notifications.Verify(n => n.ContactMessageReceived(It.IsAny<ContactMessage>(), It.IsAny<Package?>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task SubmitAsync_WithInvalidRequest_DoesNotNotify()
+    {
+        // Act
+        await _service.SubmitAsync(ValidRequest() with { Name = "" }, Info);
+
+        // Assert
+        _notifications.Verify(n => n.ContactMessageReceived(It.IsAny<ContactMessage>(), It.IsAny<Package?>()), Times.Never);
     }
 
     [Fact]

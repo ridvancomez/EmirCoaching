@@ -52,8 +52,23 @@ public class AdminNotificationServiceTests
         _queue.Verify(q => q.TryEnqueue(It.IsAny<EmailMessage>()), Times.Never);
     }
 
+    [Fact]
+    public void ContactMessageReceived_QueuesMailWithoutSenderDetails()
+    {
+        // Act — paket seçilmemiş mesaj
+        Service("koc@example.com", "https://panel.test").ContactMessageReceived(
+            new ContactMessage { Id = 5, Name = "Mert Kaya", Phone = "05329998877", Email = "mert@example.com", Message = "Dizimde sakatlık var" },
+            package: null);
+
+        // Assert
+        _sent!.Subject.Should().Be("Yeni iletişim mesajı #5");
+        _sent.TextContent.Should().Contain("https://panel.test/contact-messages");
+        foreach (var content in new[] { _sent.TextContent, _sent.HtmlContent })
+            content.Should().NotContainAny("Mert", "05329998877", "mert@example.com", "sakatlık var");
+    }
+
     private AdminNotificationService Service(string recipient, string panelUrl) => new(_queue.Object,
-        Options.Create(new NotificationOptions { DietFormRecipient = recipient, AdminPanelUrl = panelUrl }),
+        Options.Create(new NotificationOptions { Recipient = recipient, AdminPanelUrl = panelUrl }),
         NullLogger<AdminNotificationService>.Instance);
 
     private static DietFormSubmission Submission() => new()
