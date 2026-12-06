@@ -565,11 +565,12 @@ Controller'da kullanıcı kimliği: `CurrentUserId` (`ApiControllerBase`, token'
 
 ### Mail bildirimleri (Brevo)
 
-Yeni diyet başvurusu veya iletişim mesajı kaydedilince koça mail gider: `DietFormSubmissionService` / `ContactMessageService` → `IAdminNotificationService` → `IEmailQueue` (bellekte sıra) → `API/BackgroundJobs/EmailWorker` → `IEmailSender` (`BrevoEmailSender`, `POST https://api.brevo.com/v3/smtp/email`).
+Yeni diyet başvurusu veya iletişim mesajı kaydedilince koça mail gider: `DietFormSubmissionService` / `ContactMessageService` → `IAdminNotificationService` → `IBrevoQueue` (bellekte sıra) → `API/BackgroundJobs/BrevoWorker` → `IEmailSender` (`BrevoEmailSender`, `POST https://api.brevo.com/v3/smtp/email`).
 - Form isteği maili beklemez; Brevo hatası formu bozmaz. Worker 2 kez yeniden dener (10 sn, 1 dk), olmazsa Error loglar ve maili atlar (başvuru panelde zaten var)
 - **Mailde kişisel/sağlık verisi yok** (sağlayıcı yurt dışında, KVKK): yalnızca kayıt no, paket, tarih ve panel linki
 - Ayarlar: `Brevo:ApiKey` (yalnızca user-secrets / ortam değişkeni), `Brevo:SenderEmail` (Brevo'da doğrulanmış gönderen), `Brevo:SenderName`; `Notifications:Recipient` (varsayılan info@emircoaching.com), `Notifications:AdminPanelUrl` (maildeki panel linki)
 - ApiKey/SenderEmail veya alıcı boşsa mail gönderilmez, Warning loglanır; geliştirmede anahtarsız çalışılabilir
+- **Bülten:** abone aynı sıra üzerinden Brevo'daki listeye eklenir (`NewsletterContactJob` → `INewsletterListClient`, `Brevo:NewsletterListId`; anahtarda Contacts yetkisi gerekir). Bülten, hoş geldin maili (Brevo otomasyonu + şablon) ve abonelikten çıkma Brevo'da yönetilir; panelden silinen abone Brevo'dan da silinir. Sıraya yeni iş türü eklenince `BrevoWorker.RunAsync`'e de eklenir; e-posta adresi loga yazılmaz (`BrevoJob.Description`)
 
 ---
 

@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace EmirCoaching.Business.Services.Concrete;
 
 public class AdminNotificationService(
-    IEmailQueue emailQueue,
+    IBrevoQueue brevoQueue,
     IOptions<NotificationOptions> options,
     ILogger<AdminNotificationService> logger) : IAdminNotificationService
 {
@@ -63,7 +63,7 @@ public class AdminNotificationService(
                    + (panelUrl is null ? "" : $"<p><a href=\"{Html.Encode(panelUrl)}\">Panelde aç</a></p>")
                    + $"<p style=\"color:#666;font-size:12px\">{Html.Encode(PrivacyNote)}</p>";
 
-        if (!emailQueue.TryEnqueue(new EmailMessage(_options.Recipient, subject, html, text)))
+        if (!brevoQueue.TryEnqueue(new EmailMessage(_options.Recipient, subject, html, text)))
             logger.LogWarning("{Kind} {Id} bildirimi gönderilmedi: mail sırası dolu", logName, id);
     }
 }

@@ -20,12 +20,13 @@ public class NewsletterSubscriberServiceTests
     private readonly Mock<IUnitOfWork> _uow = new();
     private readonly Mock<INewsletterSubscriberRepository> _subscribers = new();
     private readonly Mock<IConsentRecordService> _consents = new();
+    private readonly Mock<IBrevoQueue> _brevo = new();
     private readonly NewsletterSubscriberService _service;
 
     public NewsletterSubscriberServiceTests()
     {
         _uow.Setup(u => u.NewsletterSubscribers).Returns(_subscribers.Object);
-        _service = new NewsletterSubscriberService(_uow.Object, TestMapper.Create(), _consents.Object,
+        _service = new NewsletterSubscriberService(_uow.Object, TestMapper.Create(), _consents.Object, _brevo.Object,
             NullLogger<NewsletterSubscriberService>.Instance);
     }
 
@@ -154,6 +155,7 @@ public class NewsletterSubscriberServiceTests
     public async Task DeleteAsync_WithExistingId_DeletesPermanentlyInTransaction()
     {
         // Arrange
+        _subscribers.Setup(r => r.GetByIdAsync(4)).ReturnsAsync(new NewsletterSubscriber { Id = 4, Email = "ali@example.com" });
         _subscribers.Setup(r => r.DeletePermanentlyAsync(4)).ReturnsAsync(true);
 
         // Act
@@ -163,6 +165,57 @@ public class NewsletterSubscriberServiceTests
         result.IsSuccess.Should().BeTrue();
         _uow.Verify(u => u.CommitAsync(), Times.Once);
         _subscribers.Verify(r => r.Remove(It.IsAny<NewsletterSubscriber>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_WithExistingId_RemovesContactFromBrevo()
+    {
+        // Arrange — KVKK silme talebi Brevo'daki kişiyi de kapsar
+        _subscribers.Setup(r => r.GetByIdAsync(4)).ReturnsAsync(new NewsletterSubscriber { Id = 4, Email = "ali@example.com" });
+        _subscribers.Setup(r => r.DeletePermanentlyAsync(4)).ReturnsAsync(true);
+
+        // Act
+        await _service.DeleteAsync(4);
+
+        // Assert
+        _brevo.Verify(q => q.TryEnqueue(new NewsletterContactJob("ali@example.com", true)), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteManyAsync_WithExistingIds_RemovesEachContactFromBrevo()
+    {
+        // Arrange
+        _subscribers.Setup(r => r.GetByIdAsync(4)).ReturnsAsync(new NewsletterSubscriber { Id = 4, Email = "ali@example.com" });
+        _subscribers.Setup(r => r.GetByIdAsync(5)).ReturnsAsync(new NewsletterSubscriber { Id = 5, Email = "veli@example.com" });
+        _subscribers.Setup(r => r.DeletePermanentlyAsync(It.IsAny<int>())).ReturnsAsync(true);
+
+        // Act
+        var result = await _service.DeleteManyAsync([4, 5]);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        _brevo.Verify(q => q.TryEnqueue(new NewsletterContactJob("ali@example.com", true)), Times.Once);
+        _brevo.Verify(q => q.TryEnqueue(new NewsletterContactJob("veli@example.com", true)), Times.Once);
+    }
+
+    [Fact]
+    public async Task SubscribeAsync_WithValidRequest_AddsContactToBrevoList()
+    {
+        // Act — adres küçük harfe indirilmiş haliyle gider
+        await _service.SubscribeAsync(Request(" Ali@Example.com "), Info);
+
+        // Assert
+        _brevo.Verify(q => q.TryEnqueue(new NewsletterContactJob("ali@example.com", false)), Times.Once);
+    }
+
+    [Fact]
+    public async Task SubscribeAsync_WithoutPrivacyConsent_DoesNotAddContactToBrevo()
+    {
+        // Act
+        await _service.SubscribeAsync(Request(privacy: false), Info);
+
+        // Assert
+        _brevo.Verify(q => q.TryEnqueue(It.IsAny<BrevoJob>()), Times.Never);
     }
 
     [Fact]

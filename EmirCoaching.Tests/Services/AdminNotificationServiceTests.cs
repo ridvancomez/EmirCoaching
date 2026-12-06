@@ -12,11 +12,11 @@ namespace EmirCoaching.Tests.Services;
 
 public class AdminNotificationServiceTests
 {
-    private readonly Mock<IEmailQueue> _queue = new();
+    private readonly Mock<IBrevoQueue> _queue = new();
     private EmailMessage? _sent;
 
     public AdminNotificationServiceTests() =>
-        _queue.Setup(q => q.TryEnqueue(It.IsAny<EmailMessage>())).Callback<EmailMessage>(m => _sent = m).Returns(true);
+        _queue.Setup(q => q.TryEnqueue(It.IsAny<BrevoJob>())).Callback<BrevoJob>(m => _sent = (EmailMessage)m).Returns(true);
 
     [Fact]
     public void DietFormSubmitted_QueuesMailWithNumberPackageAndPanelLink()
@@ -49,7 +49,7 @@ public class AdminNotificationServiceTests
         Service("", "https://panel.test").DietFormSubmitted(Submission(), Package());
 
         // Assert
-        _queue.Verify(q => q.TryEnqueue(It.IsAny<EmailMessage>()), Times.Never);
+        _queue.Verify(q => q.TryEnqueue(It.IsAny<BrevoJob>()), Times.Never);
     }
 
     [Fact]

@@ -85,13 +85,14 @@ builder.Services.AddScoped<IDietFormSubmissionService, DietFormSubmissionService
 builder.Services.AddScoped<INewsletterSubscriberService, NewsletterSubscriberService>();
 builder.Services.AddScoped<IConsentRecordService, ConsentRecordService>();
 
-// Mail: bildirimler sıraya alınır, EmailWorker Brevo ile gönderir (Brevo:ApiKey user-secrets'ta)
+// Mail ve bülten listesi: işler sıraya alınır, BrevoWorker Brevo ile gönderir (Brevo:ApiKey user-secrets'ta)
 builder.Services.Configure<BrevoOptions>(builder.Configuration.GetSection(BrevoOptions.SectionName));
 builder.Services.Configure<NotificationOptions>(builder.Configuration.GetSection(NotificationOptions.SectionName));
-builder.Services.AddSingleton<IEmailQueue, EmailQueue>();
+builder.Services.AddSingleton<IBrevoQueue, BrevoQueue>();
 builder.Services.AddHttpClient<IEmailSender, BrevoEmailSender>(client => client.BaseAddress = new Uri(BrevoEmailSender.BaseAddress));
+builder.Services.AddHttpClient<INewsletterListClient, BrevoNewsletterListClient>(client => client.BaseAddress = new Uri(BrevoEmailSender.BaseAddress));
 builder.Services.AddScoped<IAdminNotificationService, AdminNotificationService>();
-builder.Services.AddHostedService<EmailWorker>();
+builder.Services.AddHostedService<BrevoWorker>();
 
 builder.Services.AddScoped<IFileStorageService, FileStorageService>();
 builder.Services.AddScoped<IUploadService, UploadService>();

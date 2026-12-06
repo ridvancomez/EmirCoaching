@@ -45,7 +45,7 @@ public class BrevoEmailSenderTests
         var act = () => Sender(new BrevoOptions { ApiKey = "anahtar", SenderEmail = "x@example.com" })
             .SendAsync(Message, CancellationToken.None);
 
-        // Assert — EmailWorker yeniden dener, sonunda sebebiyle loglar
+        // Assert — BrevoWorker yeniden dener, sonunda sebebiyle loglar
         (await act.Should().ThrowAsync<HttpRequestException>()).WithMessage("*400*sender is not valid*");
     }
 
